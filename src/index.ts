@@ -1,5 +1,6 @@
 import express from "express";
 import cors from "cors";
+import path from "path";
 
 import weatherRouter       from "./routes/weather";
 import calendarRouter      from "./routes/calendar";
@@ -10,7 +11,7 @@ import newsRouter          from "./routes/news";
 import galleryRouter       from "./routes/gallery";
 
 const app = express();
-const PORT = process.env.PORT ?? 3001;
+const PORT = process.env.PORT ?? 3000;
 
 // Middleware
 app.use(cors());
@@ -30,10 +31,15 @@ app.use("/api/notifications", notificationsRouter);
 app.use("/api/news",          newsRouter);
 app.use("/api/gallery",       galleryRouter);
 
-// 404 fallback
-app.use((_req, res) => {
-  res.status(404).json({ error: "Not found" });
-});
+// Unmatched /api/* routes get a JSON 404 so the SPA fallback doesn't eat them.
+app.use("/api", (_req, res) => res.status(404).json({ error: "Not found" }));
+
+// Serve the Vite-built frontend at '/'.
+// In dev the client/dist directory won't exist, so express.static is a no-op
+// and the Vite dev server (port 5173) handles the frontend instead.
+const clientDir = path.join(__dirname, "..", "client", "dist");
+app.use(express.static(clientDir));
+app.get("*", (_req, res) => res.sendFile(path.join(clientDir, "index.html")));
 
 // Only start the server when run directly (not when imported by tests)
 if (require.main === module) {

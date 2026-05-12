@@ -1,0 +1,95 @@
+import { useState, useMemo } from 'react';
+import type { TempUnit, TimeFormat, ThemeOverride, CalendarMode, TaskColors } from './types';
+import { themeForHour } from './utils';
+import { useGallery } from './hooks/useData';
+import Background from './components/Background';
+import FixedLayout from './layouts/FixedLayout';
+import TweaksPanel from './components/TweaksPanel';
+import UserMenu from './components/UserMenu';
+
+interface Tweaks {
+  units: TempUnit;
+  fmt: TimeFormat;
+  photoId: string;
+  fxZoom: boolean;
+  fxPan: boolean;
+  fxTint: boolean;
+  intensity: number;
+  themeOverride: ThemeOverride;
+  calendarMode: CalendarMode;
+  colorOverdue: string;
+  colorImportant: string;
+  colorNormal: string;
+}
+
+const DEFAULTS: Tweaks = {
+  units: 'F',
+  fmt: '12h',
+  photoId: 'alpine',
+  fxZoom: true,
+  fxPan: true,
+  fxTint: true,
+  intensity: 3,
+  themeOverride: 'auto',
+  calendarMode: 'agenda',
+  colorOverdue: '#e34a52',
+  colorImportant: '#f0a830',
+  colorNormal: '#7d8590',
+};
+
+function loadTweaks(): Tweaks {
+  try {
+    const saved = localStorage.getItem('daag-tweaks');
+    if (saved) return { ...DEFAULTS, ...JSON.parse(saved) };
+  } catch { /* ignore */ }
+  return { ...DEFAULTS };
+}
+
+export default function App() {
+  const [tweaks, setTweaks] = useState<Tweaks>(loadTweaks);
+  const gallery = useGallery();
+
+  const setTweak = <K extends keyof Tweaks>(key: K, value: Tweaks[K]) => {
+    setTweaks(prev => {
+      const next = { ...prev, [key]: value };
+      localStorage.setItem('daag-tweaks', JSON.stringify(next));
+      return next;
+    });
+  };
+
+  const theme = useMemo(
+    () => themeForHour(new Date().getHours(), tweaks.themeOverride),
+    [tweaks.themeOverride]
+  );
+
+  const effects = useMemo(() => {
+    const e: string[] = [];
+    if (tweaks.fxZoom) e.push('zoom');
+    if (tweaks.fxPan) e.push('pan');
+    if (tweaks.fxTint) e.push('tint');
+    return e;
+  }, [tweaks.fxZoom, tweaks.fxPan, tweaks.fxTint]);
+
+  const taskColors: TaskColors = {
+    overdue: tweaks.colorOverdue,
+    important: tweaks.colorImportant,
+    normal: tweaks.colorNormal,
+  };
+
+  return (
+    <div style={{ position: 'relative', width: '100vw', height: '100vh', overflow: 'hidden', background: '#1a1a2a' }}>
+      <Background photoId={tweaks.photoId} gallery={gallery} effects={effects} intensity={tweaks.intensity} theme={theme} />
+      <div style={{ position: 'relative', zIndex: 1, width: '100%', height: '100%' }}>
+        <FixedLayout
+          theme={theme}
+          units={tweaks.units}
+          fmt={tweaks.fmt}
+          calendarMode={tweaks.calendarMode}
+          taskColors={taskColors}
+        />
+      </div>
+      <TweaksPanel tweaks={tweaks} onTweakChange={setTweak} gallery={gallery} theme={theme} />
+      <UserMenu theme={theme} />
+    </div>
+  );
+}

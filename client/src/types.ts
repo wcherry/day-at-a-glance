@@ -1,0 +1,45 @@
+export interface HourlyWeather {
+  h: number; f: number; cond: string; pop: number;
+}
+export interface ThreeDayForecast {
+  day: string; highF: number; lowF: number; cond: string;
+}
+export interface Weather {
+  nowF: number; highF: number; lowF: number;
+  condition: string; feelsLikeF: number;
+  humidity: number; wind: number; location: string;
+  hourly: HourlyWeather[];
+  threeDay: ThreeDayForecast[];
+}
+export interface CalendarEvent {
+  start: number; end: number; title: string; loc: string; color: string;
+}
+export interface CalendarDay {
+  label: string; dayName: string; date: number; month: string;
+  events: CalendarEvent[];
+}
+export interface Task {
+  id: number; title: string; due: string;
+  priority: 'overdue' | 'important' | 'normal'; done: boolean;
+}
+export interface Alarm {
+  id: number; time: string; label: string; enabled: boolean;
+}
+export interface Notification {
+  id: number; src: string; title: string; time: string;
+}
+export interface NewsItem {
+  id: number; src: string; time: string; category: string; title: string;
+}
+export interface GalleryItem {
+  id: string; label: string; css: string; tint: string;
+}
+export type CalendarMode = 'agenda' | 'hourly';
+export type TimeFormat = '12h' | '24h';
+export type TempUnit = 'F' | 'C';
+export type ThemeOverride = 'auto' | 'morning' | 'day' | 'evening' | 'night';
+export interface Theme {
+  name: string; text: string; sub: string; accent: string;
+  glassBg: string; glassBorder: string; chip: string; overlay: string;
+}
+export interface TaskColors { overdue: string; important: string; normal: string; }
