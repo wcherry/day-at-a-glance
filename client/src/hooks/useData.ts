@@ -8,7 +8,19 @@ import type { Weather, CalendarDay, Task, Alarm, Notification, NewsItem, Gallery
 
 export function useWeather() {
   const [data, setData] = useState<Weather | null>(null);
-  useEffect(() => { fetchWeather().then(setData); }, []);
+
+  useEffect(() => {
+    if (!navigator.geolocation) {
+      fetchWeather().then(setData);
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => fetchWeather(coords.latitude, coords.longitude).then(setData),
+      () => fetchWeather().then(setData),
+      { timeout: 8000 },
+    );
+  }, []);
+
   return data;
 }
 
@@ -54,8 +66,21 @@ export function useNotifications() {
 
 export function useNews() {
   const [data, setData] = useState<NewsItem[]>([]);
-  useEffect(() => { fetchNews().then(setData); }, []);
-  return data;
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
+  const [tick, setTick] = useState(0);
+
+  useEffect(() => {
+    setLoading(true);
+    setError(false);
+    fetchNews()
+      .then(d => { setData(d); setLoading(false); })
+      .catch(() => { setError(true); setLoading(false); });
+  }, [tick]);
+
+  const refresh = () => setTick(t => t + 1);
+
+  return { data, loading, error, refresh };
 }
 
 export function useGallery() {

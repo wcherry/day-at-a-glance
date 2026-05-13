@@ -199,22 +199,10 @@ describe("GET /api/notifications", () => {
 // ─── News ─────────────────────────────────────────────────────────────────────
 
 describe("GET /api/news", () => {
-  it("returns 12 news items", async () => {
+  it("returns 503 when NEWS_API_KEY is not set", async () => {
     const res = await request(app).get("/api/news");
-    expect(res.status).toBe(200);
-    expect(res.body).toHaveLength(12);
-  });
-
-  it("first item is from Reuters", async () => {
-    const res = await request(app).get("/api/news");
-    expect(res.body[0].src).toBe("Reuters");
-    expect(res.body[0].category).toBe("World");
-  });
-
-  it("last item is from Eater", async () => {
-    const res = await request(app).get("/api/news");
-    expect(res.body[11].src).toBe("Eater");
-    expect(res.body[11].category).toBe("Food");
+    expect(res.status).toBe(503);
+    expect(res.body.error).toBeDefined();
   });
 });
 
