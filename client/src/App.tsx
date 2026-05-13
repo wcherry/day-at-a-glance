@@ -52,18 +52,6 @@ export default function App() {
   const [tweaks, setTweaks] = useState<Tweaks>(loadTweaks);
   const gallery = useGallery();
 
-  if (!authed) {
-    return <LoginPage onLogin={() => setAuthed(true)} />;
-  }
-
-  const setTweak = <K extends keyof Tweaks>(key: K, value: Tweaks[K]) => {
-    setTweaks(prev => {
-      const next = { ...prev, [key]: value };
-      localStorage.setItem('daag-tweaks', JSON.stringify(next));
-      return next;
-    });
-  };
-
   const theme = useMemo(
     () => themeForHour(new Date().getHours(), tweaks.themeOverride),
     [tweaks.themeOverride]
@@ -76,6 +64,18 @@ export default function App() {
     if (tweaks.fxTint) e.push('tint');
     return e;
   }, [tweaks.fxZoom, tweaks.fxPan, tweaks.fxTint]);
+
+  if (!authed) {
+    return <LoginPage onLogin={() => setAuthed(true)} />;
+  }
+
+  const setTweak = <K extends keyof Tweaks>(key: K, value: Tweaks[K]) => {
+    setTweaks(prev => {
+      const next = { ...prev, [key]: value };
+      localStorage.setItem('daag-tweaks', JSON.stringify(next));
+      return next;
+    });
+  };
 
   const taskColors: TaskColors = {
     overdue: tweaks.colorOverdue,
