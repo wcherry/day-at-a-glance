@@ -19,7 +19,7 @@ export interface CalendarDay {
   events: CalendarEvent[];
 }
 export interface Task {
-  id: number; title: string; due: string;
+  id: string; title: string; due: string;
   priority: 'overdue' | 'important' | 'normal'; done: boolean;
 }
 export interface Alarm {

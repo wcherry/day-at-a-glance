@@ -1,8 +1,8 @@
 import { useState, useEffect } from 'react';
 import {
-  fetchWeather, fetchCalendar, fetchTasks, fetchAlarms,
+  fetchWeather, fetchCalendar, fetchAlarms,
   fetchNotifications, fetchNews, fetchGallery,
-  createTask, updateTask, deleteTask,
+  neutrinoFetchTasks, neutrinoCreateTask, neutrinoUpdateTask, neutrinoDeleteTask,
 } from '../api';
 import type { Weather, CalendarDay, Task, Alarm, Notification, NewsItem, GalleryItem } from '../types';
 
@@ -32,21 +32,21 @@ export function useCalendar() {
 
 export function useTasks() {
   const [tasks, setTasks] = useState<Task[]>([]);
-  useEffect(() => { fetchTasks().then(setTasks); }, []);
+  useEffect(() => { neutrinoFetchTasks().then(setTasks).catch(() => {}); }, []);
 
-  const toggle = async (id: number, done: boolean) => {
+  const toggle = async (id: string, done: boolean) => {
     setTasks(prev => prev.map(t => t.id === id ? { ...t, done } : t));
-    await updateTask(id, { done });
+    await neutrinoUpdateTask(id, { done });
   };
 
   const add = async (title: string) => {
-    const task = await createTask(title, 'Today', 'normal');
+    const task = await neutrinoCreateTask(title);
     setTasks(prev => [...prev, task]);
   };
 
-  const remove = async (id: number) => {
+  const remove = async (id: string) => {
     setTasks(prev => prev.filter(t => t.id !== id));
-    await deleteTask(id);
+    await neutrinoDeleteTask(id);
   };
 
   return { tasks, toggle, add, remove };

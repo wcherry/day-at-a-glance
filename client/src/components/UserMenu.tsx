@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import type { Theme } from '../types';
+import { clearAuth, getAuthUser } from '../api';
 
 interface User {
   id: number;
@@ -23,9 +24,19 @@ const OTHER_USERS: User[] = [
   { id: 4, name: 'Jordan Lee',   email: 'jlee@example.com',    initials: 'JL', color: '#7a4ad8' },
 ];
 
-export default function UserMenu({ theme }: { theme: Theme }) {
+export default function UserMenu({ theme, onLogout }: { theme: Theme; onLogout?: () => void }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const authUser = getAuthUser();
+  const currentUser: User = authUser
+    ? {
+        id: 1,
+        name: authUser.email?.split('@')[0] ?? authUser.email ?? '',
+        email: authUser.email ?? '',
+        initials: (authUser.email ?? '??').slice(0, 2).toUpperCase(),
+        color: '#1976d2',
+      }
+    : CURRENT_USER;
 
   useEffect(() => {
     if (!open) return;
@@ -59,19 +70,19 @@ export default function UserMenu({ theme }: { theme: Theme }) {
         aria-label="User menu"
         style={{
           width: 42, height: 42, borderRadius: '50%',
-          background: CURRENT_USER.color,
+          background: currentUser.color,
           border: `2px solid ${open ? theme.glassBorder : 'rgba(255,255,255,0.35)'}`,
           cursor: 'pointer',
           display: 'flex', alignItems: 'center', justifyContent: 'center',
           color: '#fff', fontSize: 14, fontWeight: 700, fontFamily: 'inherit',
           boxShadow: open
-            ? `0 0 0 3px ${CURRENT_USER.color}55, 0 4px 16px rgba(0,0,0,0.25)`
+            ? `0 0 0 3px ${currentUser.color}55, 0 4px 16px rgba(0,0,0,0.25)`
             : '0 2px 12px rgba(0,0,0,0.22)',
           transition: 'box-shadow 0.15s',
           flexShrink: 0,
         }}
       >
-        {CURRENT_USER.initials}
+        {currentUser.initials}
       </button>
 
       {open && (
@@ -79,13 +90,13 @@ export default function UserMenu({ theme }: { theme: Theme }) {
           {/* Current user */}
           <div style={{ padding: '14px 16px 12px', borderBottom: `1px solid ${theme.glassBorder}` }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <Avatar user={CURRENT_USER} size={36} fontSize={13} />
+              <Avatar user={currentUser} size={36} fontSize={13} />
               <div style={{ minWidth: 0 }}>
                 <div style={{ fontSize: 13, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                  {CURRENT_USER.name}
+                  {currentUser.name}
                 </div>
                 <div style={{ fontSize: 11, color: theme.sub, marginTop: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                  {CURRENT_USER.email}
+                  {currentUser.email}
                 </div>
               </div>
             </div>
@@ -93,7 +104,7 @@ export default function UserMenu({ theme }: { theme: Theme }) {
 
           {/* Logout */}
           <div style={{ padding: '6px 0' }}>
-            <MenuItem theme={theme} icon={<LogoutIcon />} onClick={() => setOpen(false)}>
+            <MenuItem theme={theme} icon={<LogoutIcon />} onClick={() => { clearAuth(); setOpen(false); onLogout?.(); }}>
               Logout
             </MenuItem>
           </div>

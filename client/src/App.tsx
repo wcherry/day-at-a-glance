@@ -1,11 +1,13 @@
 import { useState, useMemo } from 'react';
 import type { TempUnit, TimeFormat, ThemeOverride, CalendarMode, TaskColors } from './types';
 import { themeForHour } from './utils';
+import { getAuthToken } from './api';
 import { useGallery } from './hooks/useData';
 import Background from './components/Background';
 import FixedLayout from './layouts/FixedLayout';
 import TweaksPanel from './components/TweaksPanel';
 import UserMenu from './components/UserMenu';
+import LoginPage from './components/LoginPage';
 
 interface Tweaks {
   units: TempUnit;
@@ -46,8 +48,13 @@ function loadTweaks(): Tweaks {
 }
 
 export default function App() {
+  const [authed, setAuthed] = useState(() => !!getAuthToken());
   const [tweaks, setTweaks] = useState<Tweaks>(loadTweaks);
   const gallery = useGallery();
+
+  if (!authed) {
+    return <LoginPage onLogin={() => setAuthed(true)} />;
+  }
 
   const setTweak = <K extends keyof Tweaks>(key: K, value: Tweaks[K]) => {
     setTweaks(prev => {
@@ -89,7 +96,7 @@ export default function App() {
         />
       </div>
       <TweaksPanel tweaks={tweaks} onTweakChange={setTweak} gallery={gallery} theme={theme} />
-      <UserMenu theme={theme} />
+      <UserMenu theme={theme} onLogout={() => setAuthed(false)} />
     </div>
   );
 }
