@@ -9,7 +9,7 @@ interface WeatherStripProps {
   flat?: boolean;
 }
 
-function WxGlyph({ cond, size = 48, theme }: { cond: string; size?: number; theme: Theme }) {
+export function WxGlyph({ cond, size = 48, theme }: { cond: string; size?: number; theme: Theme }) {
   const sunY = theme.name === 'night' ? '#e8d4ff' : '#ffd84a';
   const sunR = theme.name === 'night' ? '#a78bfa' : '#ff9a3a';
   const cloud = theme.name === 'night' ? '#cdc6e6' : '#ffffff';

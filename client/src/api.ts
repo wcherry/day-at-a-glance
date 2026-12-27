@@ -1,6 +1,16 @@
 import type { Weather, CalendarDay, Task, Alarm, Notification, NewsItem, GalleryItem } from './types';
 
-const BASE = '/api';
+export type TokenStore = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+
+let base = '/api';
+let store: TokenStore = localStorage;
+
+/** For the TV app (lg/), which is not served by the API and keeps its tokens elsewhere. */
+export function configureApi(options: { base: string; store: TokenStore }) {
+  base = options.base;
+  store = options.store;
+}
+
 const AUTH_TOKEN_KEY = 'authToken';
 const AUTH_USER_KEY = 'authenticatedUser';
 const REFRESH_TOKEN_KEY = 'refreshToken';
@@ -17,20 +27,20 @@ export interface AuthResult {
 }
 
 export function getAuthToken(): string | null {
-  return localStorage.getItem(AUTH_TOKEN_KEY);
+  return store.getItem(AUTH_TOKEN_KEY);
 }
 
 export function getAuthUser(): AuthUser | null {
   try {
-    const raw = localStorage.getItem(AUTH_USER_KEY);
+    const raw = store.getItem(AUTH_USER_KEY);
     return raw ? JSON.parse(raw) : null;
   } catch { return null; }
 }
 
 export function clearAuth() {
-  localStorage.removeItem(AUTH_TOKEN_KEY);
-  localStorage.removeItem(AUTH_USER_KEY);
-  localStorage.removeItem(REFRESH_TOKEN_KEY);
+  store.removeItem(AUTH_TOKEN_KEY);
+  store.removeItem(AUTH_USER_KEY);
+  store.removeItem(REFRESH_TOKEN_KEY);
 }
 
 function authHeaders(): Record<string, string> {
@@ -43,7 +53,7 @@ function authHeaders(): Record<string, string> {
 
 export async function login(email: string, password: string): Promise<AuthResult> {
   console.log(`Login: ${email}`);
-  const res = await fetch(`${BASE}/auth/login`, {
+  const res = await fetch(`${base}/auth/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email, password }),
@@ -57,11 +67,47 @@ export async function login(email: string, password: string): Promise<AuthResult
   const token = data.token ?? '';
   const refreshToken = data.refresh_token ?? '';
   const user: AuthUser = data.user ?? { id: '', email, is_admin: false };
-  localStorage.setItem(AUTH_TOKEN_KEY, token);
-  localStorage.setItem(AUTH_USER_KEY, JSON.stringify(user));
-  if (refreshToken) localStorage.setItem(REFRESH_TOKEN_KEY, refreshToken);
+  storeSession(token, refreshToken, user);
   return { token, user };
 }
+
+export function storeSession(token: string, refreshToken: string, user: AuthUser) {
+  store.setItem(AUTH_TOKEN_KEY, token);
+  store.setItem(AUTH_USER_KEY, JSON.stringify(user));
+  if (refreshToken) store.setItem(REFRESH_TOKEN_KEY, refreshToken);
+}
+
+/** Ends the session on the server, as far as it can be reached, and forgets it either way. */
+export async function logout(): Promise<void> {
+  const refreshToken = store.getItem(REFRESH_TOKEN_KEY);
+  clearAuth();
+  if (!refreshToken) return;
+  await fetch(`${base}/auth/logout`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ refresh_token: refreshToken }),
+  }).catch(() => {});
+}
+
+// ── Signing in a TV ───────────────────────────────────────────
+
+async function pairingJson<T>(res: Response): Promise<T> {
+  const body = await res.json().catch(() => ({})) as { message?: string };
+  if (!res.ok) throw new Error(body.message ?? 'Sign-in is temporarily unavailable. Please try again shortly.');
+  return body as T;
+}
+
+/** The TV that is showing this code. */
+export const fetchPairing = (code: string): Promise<{ deviceName: string }> =>
+  fetch(`${base}/tv/pairings/${encodeURIComponent(code)}`).then(r => pairingJson<{ deviceName: string }>(r));
+
+/** Signs that TV in. This browser's own session is not involved. */
+export const loginTv = (code: string, credentials: { email: string; password: string; totpCode?: string }): Promise<{ requiresTwoFactor?: boolean }> =>
+  fetch(`${base}/tv/pairings/${encodeURIComponent(code)}/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(credentials),
+  }).then(r => pairingJson<{ requiresTwoFactor?: boolean }>(r));
 
 let sessionExpiredListener: (() => void) | null = null;
 
@@ -78,22 +124,22 @@ function expireSession(): never {
 }
 
 async function refreshAccessToken(): Promise<void> {
-  const refreshToken = localStorage.getItem(REFRESH_TOKEN_KEY);
+  const refreshToken = store.getItem(REFRESH_TOKEN_KEY);
   if (!refreshToken) expireSession();
-  const res = await fetch(`${BASE}/auth/refresh`, {
+  const res = await fetch(`${base}/auth/refresh`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ refresh_token: refreshToken }),
   });
   // The user logged out (or in again) while this was in flight; leave that session alone.
-  if (localStorage.getItem(REFRESH_TOKEN_KEY) !== refreshToken) throw new Error('Session changed');
+  if (store.getItem(REFRESH_TOKEN_KEY) !== refreshToken) throw new Error('Session changed');
   // Only a rejected token ends the session; an outage (5xx) or rate limit should not log the user out.
   if ([400, 401, 403].includes(res.status)) expireSession();
   const data = await readJson<{ token: string; refresh_token: string }>(res);
-  if (localStorage.getItem(REFRESH_TOKEN_KEY) !== refreshToken) throw new Error('Session changed');
+  if (store.getItem(REFRESH_TOKEN_KEY) !== refreshToken) throw new Error('Session changed');
   if (!data.token) expireSession();
-  localStorage.setItem(AUTH_TOKEN_KEY, data.token);
-  if (data.refresh_token) localStorage.setItem(REFRESH_TOKEN_KEY, data.refresh_token);
+  store.setItem(AUTH_TOKEN_KEY, data.token);
+  if (data.refresh_token) store.setItem(REFRESH_TOKEN_KEY, data.refresh_token);
 }
 
 // Widgets load in parallel, so share one refresh: a second attempt with an
@@ -125,41 +171,41 @@ const TZ = encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone);
 export const fetchWeather = (lat?: number, lon?: number): Promise<Weather> => {
   const params = new URLSearchParams({ tz: Intl.DateTimeFormat().resolvedOptions().timeZone });
   if (lat != null && lon != null) { params.set("lat", String(lat)); params.set("lon", String(lon)); }
-  return fetch(`${BASE}/weather?${params}`).then(r => readJson<Weather>(r));
+  return fetch(`${base}/weather?${params}`).then(r => readJson<Weather>(r));
 };
 
 export const fetchCalendar = (): Promise<CalendarDay[]> =>
-  fetchWithAuth(`${BASE}/calendar?tz=${TZ}`).then(r => readJson<CalendarDay[]>(r));
+  fetchWithAuth(`${base}/calendar?tz=${TZ}`).then(r => readJson<CalendarDay[]>(r));
 
 export const fetchTasks = (listId?: string): Promise<Task[]> => {
   const url = listId
-    ? `${BASE}/tasks?tz=${TZ}&listId=${encodeURIComponent(listId)}`
-    : `${BASE}/tasks?tz=${TZ}`;
+    ? `${base}/tasks?tz=${TZ}&listId=${encodeURIComponent(listId)}`
+    : `${base}/tasks?tz=${TZ}`;
   return fetchWithAuth(url).then(r => readJson<Task[]>(r));
 };
 
 export const createTask = (title: string, dueDate?: string): Promise<Task> =>
-  fetchWithAuth(`${BASE}/tasks?tz=${TZ}`, {
+  fetchWithAuth(`${base}/tasks?tz=${TZ}`, {
     method: 'POST',
     body: JSON.stringify({ title, dueDate: dueDate ?? null }),
   }).then(r => readJson<Task>(r));
 
 export const updateTask = (id: string, patch: { done?: boolean; title?: string; dueDate?: string | null }): Promise<Task> =>
-  fetchWithAuth(`${BASE}/tasks/${encodeURIComponent(id)}?tz=${TZ}`, {
+  fetchWithAuth(`${base}/tasks/${encodeURIComponent(id)}?tz=${TZ}`, {
     method: 'PATCH',
     body: JSON.stringify(patch),
   }).then(r => readJson<Task>(r));
 
 export const deleteTask = (id: string): Promise<void> =>
-  fetchWithAuth(`${BASE}/tasks/${encodeURIComponent(id)}`, { method: 'DELETE' })
+  fetchWithAuth(`${base}/tasks/${encodeURIComponent(id)}`, { method: 'DELETE' })
     .then(res => {
       if (!res.ok) throw new Error(`Request failed: ${res.status}`);
     });
 
-export const fetchAlarms = (): Promise<Alarm[]> => fetch(`${BASE}/alarms`).then(r => readJson<Alarm[]>(r));
-export const fetchNotifications = (): Promise<Notification[]> => fetch(`${BASE}/notifications`).then(r => readJson<Notification[]>(r));
+export const fetchAlarms = (): Promise<Alarm[]> => fetch(`${base}/alarms`).then(r => readJson<Alarm[]>(r));
+export const fetchNotifications = (): Promise<Notification[]> => fetch(`${base}/notifications`).then(r => readJson<Notification[]>(r));
 export const fetchNews = (): Promise<NewsItem[]> =>
-  fetch(`${BASE}/news`).then(r => {
+  fetch(`${base}/news`).then(r => {
     if (!r.ok) throw new Error(`News fetch failed: ${r.status}`);
     return r.json();
   });
@@ -179,6 +225,6 @@ export interface NewsDetails {
   body: string | null;
 }
 export const fetchNewsDetails = (uuid: string): Promise<NewsDetails> =>
-  fetch(`${BASE}/news/${encodeURIComponent(uuid)}`).then(r => readJson<{ data: NewsDetails }>(r)).then(d => d.data);
+  fetch(`${base}/news/${encodeURIComponent(uuid)}`).then(r => readJson<{ data: NewsDetails }>(r)).then(d => d.data);
 
-export const fetchGallery = (): Promise<GalleryItem[]> => fetch(`${BASE}/gallery`).then(r => readJson<GalleryItem[]>(r));
+export const fetchGallery = (): Promise<GalleryItem[]> => fetch(`${base}/gallery`).then(r => readJson<GalleryItem[]>(r));

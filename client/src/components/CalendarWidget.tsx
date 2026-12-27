@@ -8,7 +8,7 @@ interface CalendarWidgetProps {
   flat?: boolean;
 }
 
-const EVENT_COLORS: Record<string, { bg: string; bar: string; text: string }> = {
+export const EVENT_COLORS: Record<string, { bg: string; bar: string; text: string }> = {
   blue:   { bg: 'rgba(80,140,220,0.35)',  bar: '#3a7ad8', text: '#0a2540' },
   violet: { bg: 'rgba(140,100,220,0.32)', bar: '#7a4ad8', text: '#1a0a3a' },
   amber:  { bg: 'rgba(240,180,80,0.38)',  bar: '#d89a2a', text: '#3a2a0a' },

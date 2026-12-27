@@ -1,0 +1,103 @@
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import Background from '../../client/src/components/Background';
+import { fetchCalendar, fetchGallery, fetchNews, fetchTasks, fetchWeather, updateTask } from '../../client/src/api';
+import type { CalendarDay, NewsItem, Task } from '../../client/src/types';
+import { themeForHour } from '../../client/src/utils';
+import type { Account } from './account';
+import { leaveApp } from './bus';
+import { CalendarCard, ClockCard, NewsCard, TasksCard, WeatherCard } from './Cards';
+import { useNow, usePolled } from './data';
+import { inOrder } from './model';
+import { useRemote } from './remote';
+import { forgetSettings, readSettings, saveSettings, type Settings } from './settings';
+import { DaySheet, PlaceSheet, SettingsSheet, StorySheet } from './Sheets';
+
+const IDLE_MILLIS = 45_000;
+
+/** What can be on screen over the dashboard. Each is left by Back, to the one under it. */
+type Screen = { is: 'day'; day: CalendarDay; today: boolean } | { is: 'story'; item: NewsItem } | { is: 'settings' } | { is: 'place' };
+
+/** Screens underneath stay as they were left, out of reach. The one on top gives the focus back when it closes. */
+function Layer({ active, children }: { active: boolean; children: ReactNode }) {
+  const root = useRef<HTMLDivElement>(null), had = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (active && !root.current?.contains(document.activeElement)) had.current?.focus({ preventScroll: true });
+  }, [active]);
+  return <div ref={root} className="layer" onFocus={(e) => { had.current = e.target as HTMLElement; }} {...(active ? {} : { inert: '' })}>{children}</div>;
+}
+
+/** With nothing pressed for a while, the highlight goes and lists return to their start: this is mostly looked at. */
+function useIdleBlur(): void {
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    const used = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        if (document.activeElement instanceof HTMLButtonElement) document.activeElement.blur();
+        document.querySelectorAll('[data-scroll]').forEach((list) => list.scrollTo({ top: 0, left: 0, behavior: 'smooth' }));
+      }, IDLE_MILLIS);
+    };
+    window.addEventListener('keydown', used, true);
+    window.addEventListener('pointermove', used, true);
+    return () => { clearTimeout(timer); window.removeEventListener('keydown', used, true); window.removeEventListener('pointermove', used, true); };
+  }, []);
+}
+
+export function Dashboard({ account, onRemove }: { account: Account; onRemove: () => void }) {
+  const [settings, setSettings] = useState(readSettings);
+  const [stack, setStack] = useState<Screen[]>([]);
+  const now = useNow(), today = now.toDateString(), { place } = settings;
+
+  const calendar = usePolled(fetchCalendar, today);
+  const tasks = usePolled(() => fetchTasks().then(inOrder), today);
+  const news = usePolled(fetchNews, '');
+  const gallery = usePolled(fetchGallery, '');
+  const weather = usePolled(place && (() => fetchWeather(place.lat, place.lon)), place ? `${place.lat},${place.lon}` : '');
+
+  const top = !stack.length;
+  const open = (screen: Screen) => setStack((s) => [...s, screen]);
+  const back = () => setStack((s) => s.slice(0, -1));
+  const change = (part: Partial<Settings>) => setSettings((s) => { const all = { ...s, ...part }; saveSettings(all); return all; });
+  useRemote(leaveApp, top);
+  useIdleBlur();
+
+  const toggle = async (task: Task) => {
+    const mark = (done: boolean) => tasks.set((all) => all.map((t) => (t.id === task.id ? { ...t, done } : t)));
+    mark(!task.done);
+    try { await updateTask(task.id, { done: !task.done }); } catch (e) { console.error('task', e); mark(task.done); }
+  };
+
+  const theme = themeForHour(now.getHours(), settings.theme), dark = theme.name === 'night';
+  const colors = {
+    '--text': theme.text, '--rain': dark ? '#6bb6ff' : '#2a7ac8', '--sub': theme.sub, '--accent': theme.accent,
+    // Denser than the web's glass, and without its blur: read from across a room, drawn by a TV.
+    '--card': dark ? 'rgba(20,18,40,0.74)' : 'rgba(255,255,255,0.56)', '--panel': dark ? '#1b1a30' : '#f6f3f1', '--chip': dark ? 'rgba(255,255,255,0.10)' : 'rgba(255,255,255,0.55)',
+  } as CSSProperties;
+
+  const show = (screen: Screen, active: boolean) => {
+    switch (screen.is) {
+      case 'day': return <DaySheet day={screen.day} today={screen.today} settings={settings} now={now} active={active} onClose={back} />;
+      case 'story': return <StorySheet item={screen.item} active={active} onClose={back} />;
+      case 'place': return <PlaceSheet server={account.server} active={active} onDone={(p) => { change({ place: p }); back(); }} onClose={back} />;
+      case 'settings': return (
+        <SettingsSheet settings={settings} gallery={gallery.data ?? []} email={account.email} active={active} onChange={change}
+          onPlace={() => open({ is: 'place' })} onRemove={() => { forgetSettings(); onRemove(); }} onClose={back} />
+      );
+    }
+  };
+  return (
+    <div className="stage" style={colors}>
+      <Background photoId={settings.photoId} gallery={gallery.data ?? []} effects={settings.motion ? ['zoom', 'tint'] : ['tint']} intensity={0} theme={theme} />
+      <Layer active={top}>
+        <div className="dashboard">
+          <ClockCard now={now} settings={settings} offline={calendar.failed && tasks.failed} onSettings={() => open({ is: 'settings' })} />
+          <WeatherCard weather={weather} settings={settings} theme={theme} now={now} onPlace={() => open({ is: 'place' })} />
+          <CalendarCard days={calendar} settings={settings} now={now} onDay={(day, isToday) => open({ is: 'day', day, today: isToday })} />
+          <TasksCard tasks={tasks} onToggle={(t) => void toggle(t)} />
+          <NewsCard news={news} active={top} onOpen={(item) => open({ is: 'story', item })} />
+        </div>
+      </Layer>
+      {stack.map((screen, i) => <Layer key={i} active={i === stack.length - 1}>{show(screen, i === stack.length - 1)}</Layer>)}
+    </div>
+  );
+}
