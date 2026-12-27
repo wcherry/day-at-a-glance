@@ -69,7 +69,13 @@ export default function TasksWidget({ theme, taskColors, flat = false }: TasksWi
     const t = newTitle.trim();
     if (!t) return;
     setNewTitle('');
-    await add(t);
+    try {
+      await add(t);
+    } catch (err) {
+      console.error('Failed to add task', err);
+      // Give the text back unless the user has already started typing something else.
+      setNewTitle(current => current || t);
+    }
   };
 
   const overdueCount = tasks.filter(t => t.priority === 'overdue' && !t.done).length;

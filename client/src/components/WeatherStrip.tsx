@@ -153,9 +153,14 @@ export default function WeatherStrip({ theme, units, fmt, flat = false }: Weathe
         </div>
         {/* Center: hourly strip */}
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 4, alignSelf: 'stretch', padding: '8px 0' }}>
-          {w.hourly.slice(0, 12).map((h, i) => (
-            <HourCell key={i} h={h} theme={theme} units={units} fmt={fmt} now={i === 0} />
-          ))}
+          {(() => {
+            const currentHour = new Date().getHours();
+            const strip = w.hourly.slice(0, 12);
+            const nowIdx = strip.findIndex(h => h.h === currentHour);
+            return strip.map((h, i) => (
+              <HourCell key={i} h={h} theme={theme} units={units} fmt={fmt} now={i === (nowIdx >= 0 ? nowIdx : 0)} />
+            ));
+          })()}
         </div>
         {/* Right: 3-day */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 130, paddingLeft: 18, alignSelf: 'stretch', justifyContent: 'center', borderLeft: `1px solid ${theme.glassBorder}` }}>

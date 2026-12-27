@@ -2,6 +2,9 @@ import express from "express";
 import cors from "cors";
 import path from "path";
 
+import { errorHandler }     from "./middleware/errors";
+
+import authRouter          from "./routes/auth";
 import weatherRouter       from "./routes/weather";
 import calendarRouter      from "./routes/calendar";
 import tasksRouter         from "./routes/tasks";
@@ -23,6 +26,7 @@ app.get("/api/health", (_req, res) => {
 });
 
 // Routes
+app.use("/api/auth",          authRouter);
 app.use("/api/weather",       weatherRouter);
 app.use("/api/calendar",      calendarRouter);
 app.use("/api/tasks",         tasksRouter);
@@ -33,6 +37,8 @@ app.use("/api/gallery",       galleryRouter);
 
 // Unmatched /api/* routes get a JSON 404 so the SPA fallback doesn't eat them.
 app.use("/api", (_req, res) => res.status(404).json({ error: "Not found" }));
+
+app.use("/api", errorHandler);
 
 // Serve the Vite-built frontend at '/'.
 // In dev the client/dist directory won't exist, so express.static is a no-op

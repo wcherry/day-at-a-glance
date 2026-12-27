@@ -24,7 +24,7 @@ const OTHER_USERS: User[] = [
   { id: 4, name: 'Jordan Lee',   email: 'jlee@example.com',    initials: 'JL', color: '#7a4ad8' },
 ];
 
-export default function UserMenu({ theme, onLogout }: { theme: Theme; onLogout?: () => void }) {
+export default function UserMenu({ theme, onLogout, onRefresh }: { theme: Theme; onLogout?: () => void; onRefresh?: () => void }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const authUser = getAuthUser();
@@ -102,8 +102,11 @@ export default function UserMenu({ theme, onLogout }: { theme: Theme; onLogout?:
             </div>
           </div>
 
-          {/* Logout */}
+          {/* Refresh / Logout */}
           <div style={{ padding: '6px 0' }}>
+            <MenuItem theme={theme} icon={<RefreshIcon />} onClick={() => { setOpen(false); onRefresh?.(); }}>
+              Refresh
+            </MenuItem>
             <MenuItem theme={theme} icon={<LogoutIcon />} onClick={() => { clearAuth(); setOpen(false); onLogout?.(); }}>
               Logout
             </MenuItem>
@@ -187,6 +190,16 @@ function MenuItem({
       {icon}
       {children}
     </button>
+  );
+}
+
+function RefreshIcon() {
+  return (
+    <svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}>
+      <polyline points="23 4 23 10 17 10" />
+      <polyline points="1 20 1 14 7 14" />
+      <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
+    </svg>
   );
 }
 

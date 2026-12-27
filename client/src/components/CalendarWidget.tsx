@@ -43,14 +43,14 @@ function AgendaItem({ event }: { event: CalendarEvent }) {
   const startM = Math.round((event.start - startH) * 60);
   const endH = Math.floor(event.end);
   const endM = Math.round((event.end - endH) * 60);
-  const fmt = (h: number, m: number) => `${h % 12 || 12}:${String(m).padStart(2, '0')}${h >= 12 ? 'p' : 'a'}`;
+  const fmt = (h: number, m: number) => `${h % 12 || 12}:${String(m).padStart(2, '0')}${h % 24 >= 12 ? 'p' : 'a'}`;
   return (
     <div style={{
       background: colors.bg, borderRadius: 8, padding: '6px 8px',
       borderLeft: `3px solid ${colors.bar}`, marginBottom: 4,
     }}>
       <div style={{ fontSize: 12, fontWeight: 600, color: colors.text, lineHeight: 1.3 }}>{event.title}</div>
-      <div style={{ fontSize: 10, color: colors.text, opacity: 0.75 }}>{fmt(startH, startM)}–{fmt(endH, endM)}</div>
+      <div style={{ fontSize: 10, color: colors.text, opacity: 0.75 }}>{event.allDay ? 'All day' : `${fmt(startH, startM)}–${fmt(endH, endM)}`}</div>
       {event.loc && <div style={{ fontSize: 10, color: colors.text, opacity: 0.6 }}>{event.loc}</div>}
     </div>
   );
@@ -62,6 +62,7 @@ function HourlyMini({ day, theme }: { day: CalendarDay; theme: Theme }) {
   const totalH = (END_H - START_H) * ROW_H;
   return (
     <div style={{ flex: 1, overflowY: 'auto', minHeight: 0 }}>
+      {day.events.filter(ev => ev.allDay).map((ev, i) => <AgendaItem key={i} event={ev} />)}
       <div style={{ position: 'relative', height: totalH }}>
         {Array.from({ length: END_H - START_H }, (_, i) => (
           <div key={i} style={{ height: ROW_H, borderTop: `1px solid ${theme.glassBorder}`, position: 'relative' }}>
@@ -70,10 +71,13 @@ function HourlyMini({ day, theme }: { day: CalendarDay; theme: Theme }) {
             </span>
           </div>
         ))}
-        {day.events.map((ev, i) => {
+        {day.events.filter(ev => !ev.allDay).map((ev, i) => {
           const colors = EVENT_COLORS[ev.color] ?? EVENT_COLORS['blue'];
-          const top = Math.max(0, (ev.start - START_H) * ROW_H);
-          const height = Math.max(ROW_H * 0.4, (ev.end - ev.start) * ROW_H);
+          // Keep events that run past the visible hours inside the grid
+          const minH = ROW_H * 0.4;
+          const top = Math.min(totalH - minH, Math.max(0, (ev.start - START_H) * ROW_H));
+          const bottom = Math.min(totalH, (ev.end - START_H) * ROW_H);
+          const height = Math.max(minH, bottom - top);
           return (
             <div key={i} style={{
               position: 'absolute', left: 18, right: 2,

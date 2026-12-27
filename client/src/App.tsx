@@ -1,7 +1,7 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import type { TempUnit, TimeFormat, ThemeOverride, CalendarMode, TaskColors } from './types';
 import { themeForHour } from './utils';
-import { getAuthToken } from './api';
+import { getAuthToken, onSessionExpired } from './api';
 import { useGallery } from './hooks/useData';
 import Background from './components/Background';
 import FixedLayout from './layouts/FixedLayout';
@@ -50,7 +50,10 @@ function loadTweaks(): Tweaks {
 export default function App() {
   const [authed, setAuthed] = useState(() => !!getAuthToken());
   const [tweaks, setTweaks] = useState<Tweaks>(loadTweaks);
+  const [refreshKey, setRefreshKey] = useState(0);
   const gallery = useGallery();
+
+  useEffect(() => onSessionExpired(() => setAuthed(false)), []);
 
   const theme = useMemo(
     () => themeForHour(new Date().getHours(), tweaks.themeOverride),
@@ -88,6 +91,7 @@ export default function App() {
       <Background photoId={tweaks.photoId} gallery={gallery} effects={effects} intensity={tweaks.intensity} theme={theme} />
       <div style={{ position: 'relative', zIndex: 1, width: '100%', height: '100%' }}>
         <FixedLayout
+          key={refreshKey}
           theme={theme}
           units={tweaks.units}
           fmt={tweaks.fmt}
@@ -96,7 +100,7 @@ export default function App() {
         />
       </div>
       <TweaksPanel tweaks={tweaks} onTweakChange={setTweak} gallery={gallery} theme={theme} />
-      <UserMenu theme={theme} onLogout={() => setAuthed(false)} />
+      <UserMenu theme={theme} onLogout={() => setAuthed(false)} onRefresh={() => setRefreshKey(k => k + 1)} />
     </div>
   );
 }

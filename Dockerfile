@@ -1,13 +1,18 @@
 # ── Stage 1: Build the frontend ────────────────────────────────
-FROM node:20-alpine AS client-builder
+FROM node:24-alpine AS client-builder
 WORKDIR /build/client
 COPY client/package*.json ./
 RUN npm ci --prefer-offline
 COPY client/ ./
-RUN npm run build
+# The version and commit shown in the settings panel. Optional: without them the
+# UI reports a development build. Declared here so a new version does not
+# invalidate the dependency layers above.
+ARG APP_VERSION=""
+ARG BUILD_COMMIT=""
+RUN VITE_APP_VERSION="$APP_VERSION" VITE_BUILD_COMMIT="$BUILD_COMMIT" npm run build
 
 # ── Stage 2: Compile the backend ───────────────────────────────
-FROM node:20-alpine AS server-builder
+FROM node:24-alpine AS server-builder
 WORKDIR /build
 COPY package*.json ./
 RUN npm ci --prefer-offline
@@ -16,7 +21,7 @@ COPY src/ ./src/
 RUN npm run build
 
 # ── Stage 3: Production runtime ────────────────────────────────
-FROM node:20-alpine AS runner
+FROM node:24-alpine AS runner
 ENV NODE_ENV=production
 WORKDIR /app
 

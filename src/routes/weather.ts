@@ -55,7 +55,8 @@ async function noaaFetch(url: string) {
 }
 
 router.get("/", async (req: Request, res: Response) => {
-  const { lat, lon } = req.query as Record<string, string | undefined>;
+  const { lat, lon, tz } = req.query as Record<string, string | undefined>;
+  const timezone = tz && (() => { try { Intl.DateTimeFormat(undefined, { timeZone: tz }); return tz; } catch { return "UTC"; } })() || "UTC";
 
   if (!lat || !lon) {
     return res.json(weatherData);
@@ -88,7 +89,7 @@ router.get("/", async (req: Request, res: Response) => {
 
     // Hourly strip — next 16 hours
     const hourly = hourlyPeriods.slice(0, 16).map((p: any) => ({
-      h: parseInt(p.startTime.slice(11, 13), 10),
+      h: parseInt(new Intl.DateTimeFormat("en-US", { timeZone: timezone, hour: "2-digit", hour12: false }).format(new Date(p.startTime))) % 24,
       f: p.temperature as number,
       cond: mapCondition(p.shortForecast),
       pop: (p.probabilityOfPrecipitation?.value as number) ?? 0,
@@ -108,7 +109,7 @@ router.get("/", async (req: Request, res: Response) => {
     const futurePairs = pairs.filter(({ day }) => !isPartial(day.name)).slice(0, 3);
 
     const threeDay = futurePairs.map(({ day, night }) => ({
-      day: new Date(day.startTime).toLocaleDateString("en-US", { weekday: "short" }),
+      day: new Date(day.startTime).toLocaleDateString("en-US", { weekday: "short", timeZone: timezone }),
       highF: day.temperature as number,
       lowF: night.temperature as number,
       cond: mapCondition(day.shortForecast),
