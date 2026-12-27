@@ -3,6 +3,7 @@ import type { Weather, CalendarDay, Task, Alarm, Notification, NewsItem, Gallery
 const BASE = '/api';
 const AUTH_TOKEN_KEY = 'authToken';
 const AUTH_USER_KEY = 'authenticatedUser';
+const REFRESH_TOKEN_KEY = 'refreshToken';
 
 export interface AuthUser {
   id: string;
@@ -29,50 +30,10 @@ export function getAuthUser(): AuthUser | null {
 export function clearAuth() {
   localStorage.removeItem(AUTH_TOKEN_KEY);
   localStorage.removeItem(AUTH_USER_KEY);
+  localStorage.removeItem(REFRESH_TOKEN_KEY);
 }
 
-export async function login(email: string, password: string): Promise<AuthResult> {
-  const res = await fetch('https://www.getneutrino.app/api/v1/auth/login', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, password }),
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error((err as { message?: string }).message ?? 'Invalid email or password');
-  }
-  const data = await res.json();
-  // Store token — support both { token } and { access_token } shapes
-  const token: string = data.token ?? data.access_token ?? data.access ?? '';
-  const user: AuthUser = data.user ?? { id: data.sub ?? '', email, is_admin: false };
-  localStorage.setItem(AUTH_TOKEN_KEY, token);
-  localStorage.setItem(AUTH_USER_KEY, JSON.stringify(user));
-  return { token, user };
-}
-// ── Neutrino task service (http://localhost:8882) ────────────────────────────
-
-const TASKS_BASE = 'https://www.getneutrino.app/api/v1';
-
-interface NeutrinoTaskResponse {
-  id: string;
-  title: string;
-  done: boolean;
-  dueDate: string | null;
-  notes: string | null;
-  position: number;
-  createdAt: string;
-  updatedAt: string;
-}
-
-interface NeutrinoTaskListResponse {
-  id: string;
-  name: string;
-  color: string | null;
-  createdAt: string;
-  updatedAt: string;
-}
-
-function neutrinoHeaders(): HeadersInit {
+function authHeaders(): Record<string, string> {
   const token = getAuthToken();
   return {
     'Content-Type': 'application/json',
@@ -80,110 +41,129 @@ function neutrinoHeaders(): HeadersInit {
   };
 }
 
-function derivePriority(dueDate: string | null): Task['priority'] {
-  if (!dueDate) return 'normal';
-  const due = new Date(dueDate);
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  due.setHours(0, 0, 0, 0);
-  if (due < today) return 'overdue';
-  if (due.getTime() === today.getTime()) return 'important';
-  return 'normal';
-}
-
-function formatDue(dueDate: string | null): string {
-  if (!dueDate) return '';
-  const d = new Date(dueDate);
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  d.setHours(0, 0, 0, 0);
-  const diff = (d.getTime() - today.getTime()) / 86_400_000;
-  if (diff === 0) return 'Today';
-  if (diff === 1) return 'Tomorrow';
-  if (diff === -1) return 'Yesterday';
-  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-}
-
-function mapNeutrinoTask(t: NeutrinoTaskResponse): Task {
-  return {
-    id: t.id,
-    title: t.title,
-    done: t.done,
-    due: formatDue(t.dueDate),
-    priority: derivePriority(t.dueDate),
-  };
-}
-
-export async function neutrinoFetchTasks(listId?: string): Promise<Task[]> {
-  const url = listId
-    ? `${TASKS_BASE}/tasks?listId=${encodeURIComponent(listId)}`
-    : `${TASKS_BASE}/tasks`;
-  const res = await fetch(url, { headers: neutrinoHeaders() });
-  if (!res.ok) throw new Error(`Tasks fetch failed: ${res.status}`);
-  const data: { tasks: NeutrinoTaskResponse[] } = await res.json();
-  return data.tasks.map(mapNeutrinoTask);
-}
-
-export async function neutrinoCreateTask(title: string, dueDate?: string): Promise<Task> {
-  const res = await fetch(`${TASKS_BASE}/tasks`, {
+export async function login(email: string, password: string): Promise<AuthResult> {
+  console.log(`Login: ${email}`);
+  const res = await fetch(`${BASE}/auth/login`, {
     method: 'POST',
-    headers: neutrinoHeaders(),
-    body: JSON.stringify({ title, dueDate: dueDate ?? null }),
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password }),
   });
-  if (!res.ok) throw new Error(`Create task failed: ${res.status}`);
-  const data: NeutrinoTaskResponse = await res.json();
-  return mapNeutrinoTask(data);
+  if (res.status >= 500) throw new Error('Sign-in is temporarily unavailable. Please try again shortly.');
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error((err as { message?: string }).message ?? 'Invalid email or password');
+  }
+  const data = await res.json() as { token: string; refresh_token: string; user?: AuthUser };
+  const token = data.token ?? '';
+  const refreshToken = data.refresh_token ?? '';
+  const user: AuthUser = data.user ?? { id: '', email, is_admin: false };
+  localStorage.setItem(AUTH_TOKEN_KEY, token);
+  localStorage.setItem(AUTH_USER_KEY, JSON.stringify(user));
+  if (refreshToken) localStorage.setItem(REFRESH_TOKEN_KEY, refreshToken);
+  return { token, user };
 }
 
-export async function neutrinoUpdateTask(id: string, patch: { done?: boolean; title?: string; dueDate?: string | null }): Promise<Task> {
-  const res = await fetch(`${TASKS_BASE}/tasks/${encodeURIComponent(id)}`, {
-    method: 'PATCH',
-    headers: neutrinoHeaders(),
-    body: JSON.stringify(patch),
+let sessionExpiredListener: (() => void) | null = null;
+
+// Registers the callback run when the session can no longer be refreshed.
+export function onSessionExpired(listener: () => void): () => void {
+  sessionExpiredListener = listener;
+  return () => { if (sessionExpiredListener === listener) sessionExpiredListener = null; };
+}
+
+function expireSession(): never {
+  clearAuth();
+  sessionExpiredListener?.();
+  throw new Error('Session expired');
+}
+
+async function refreshAccessToken(): Promise<void> {
+  const refreshToken = localStorage.getItem(REFRESH_TOKEN_KEY);
+  if (!refreshToken) expireSession();
+  const res = await fetch(`${BASE}/auth/refresh`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ refresh_token: refreshToken }),
   });
-  if (!res.ok) throw new Error(`Update task failed: ${res.status}`);
-  const data: NeutrinoTaskResponse = await res.json();
-  return mapNeutrinoTask(data);
+  // The user logged out (or in again) while this was in flight; leave that session alone.
+  if (localStorage.getItem(REFRESH_TOKEN_KEY) !== refreshToken) throw new Error('Session changed');
+  // Only a rejected token ends the session; an outage (5xx) or rate limit should not log the user out.
+  if ([400, 401, 403].includes(res.status)) expireSession();
+  const data = await readJson<{ token: string; refresh_token: string }>(res);
+  if (localStorage.getItem(REFRESH_TOKEN_KEY) !== refreshToken) throw new Error('Session changed');
+  if (!data.token) expireSession();
+  localStorage.setItem(AUTH_TOKEN_KEY, data.token);
+  if (data.refresh_token) localStorage.setItem(REFRESH_TOKEN_KEY, data.refresh_token);
 }
 
-export async function neutrinoDeleteTask(id: string): Promise<void> {
-  const res = await fetch(`${TASKS_BASE}/tasks/${encodeURIComponent(id)}`, {
-    method: 'DELETE',
-    headers: neutrinoHeaders(),
-  });
-  if (!res.ok && res.status !== 404) throw new Error(`Delete task failed: ${res.status}`);
+// Widgets load in parallel, so share one refresh: a second attempt with an
+// already-rotated refresh token could be rejected and end a valid session.
+let pendingRefresh: Promise<void> | null = null;
+
+function refreshOnce(): Promise<void> {
+  pendingRefresh ??= refreshAccessToken().finally(() => { pendingRefresh = null; });
+  return pendingRefresh;
 }
 
-export async function neutrinoFetchTaskLists(): Promise<NeutrinoTaskListResponse[]> {
-  const res = await fetch(`${TASKS_BASE}/task-lists`, { headers: neutrinoHeaders() });
-  if (!res.ok) throw new Error(`Task lists fetch failed: ${res.status}`);
-  const data: { taskLists: NeutrinoTaskListResponse[] } = await res.json();
-  return data.taskLists;
+async function readJson<T>(res: Response): Promise<T> {
+  if (!res.ok) throw new Error(`Request failed: ${res.status}`);
+  return res.json() as Promise<T>;
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
+async function fetchWithAuth(url: string, init: RequestInit = {}): Promise<Response> {
+  const attempt = () => fetch(url, { ...init, headers: { ...(init.headers as Record<string, string>), ...authHeaders() } });
+  const tokenUsed = getAuthToken();
+  const res = await attempt();
+  if (res.status !== 401) return res;
+  // Another request may have refreshed the token while this one was in flight.
+  if (getAuthToken() === tokenUsed) await refreshOnce();
+  return attempt();
+}
+
+const TZ = encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone);
 
 export const fetchWeather = (lat?: number, lon?: number): Promise<Weather> => {
-  const url = lat != null && lon != null
-    ? `${BASE}/weather?lat=${lat}&lon=${lon}`
-    : `${BASE}/weather`;
-  return fetch(url).then(r => r.json());
+  const params = new URLSearchParams({ tz: Intl.DateTimeFormat().resolvedOptions().timeZone });
+  if (lat != null && lon != null) { params.set("lat", String(lat)); params.set("lon", String(lon)); }
+  return fetch(`${BASE}/weather?${params}`).then(r => readJson<Weather>(r));
 };
-export const fetchCalendar = (): Promise<CalendarDay[]> => fetch(`${BASE}/calendar`).then(r => r.json());
-export const fetchTasks = (): Promise<Task[]> => fetch(`${BASE}/tasks`).then(r => r.json());
-export const createTask = (title: string, due = 'Today', priority: Task['priority'] = 'normal'): Promise<Task> =>
-  fetch(`${BASE}/tasks`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title, due, priority }) }).then(r => r.json());
-export const updateTask = (id: number, patch: Partial<Task>): Promise<Task> =>
-  fetch(`${BASE}/tasks/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch) }).then(r => r.json());
-export const deleteTask = (id: number): Promise<void> =>
-  fetch(`${BASE}/tasks/${id}`, { method: 'DELETE' }).then(() => undefined);
-export const fetchAlarms = (): Promise<Alarm[]> => fetch(`${BASE}/alarms`).then(r => r.json());
-export const fetchNotifications = (): Promise<Notification[]> => fetch(`${BASE}/notifications`).then(r => r.json());
+
+export const fetchCalendar = (): Promise<CalendarDay[]> =>
+  fetchWithAuth(`${BASE}/calendar?tz=${TZ}`).then(r => readJson<CalendarDay[]>(r));
+
+export const fetchTasks = (listId?: string): Promise<Task[]> => {
+  const url = listId
+    ? `${BASE}/tasks?tz=${TZ}&listId=${encodeURIComponent(listId)}`
+    : `${BASE}/tasks?tz=${TZ}`;
+  return fetchWithAuth(url).then(r => readJson<Task[]>(r));
+};
+
+export const createTask = (title: string, dueDate?: string): Promise<Task> =>
+  fetchWithAuth(`${BASE}/tasks?tz=${TZ}`, {
+    method: 'POST',
+    body: JSON.stringify({ title, dueDate: dueDate ?? null }),
+  }).then(r => readJson<Task>(r));
+
+export const updateTask = (id: string, patch: { done?: boolean; title?: string; dueDate?: string | null }): Promise<Task> =>
+  fetchWithAuth(`${BASE}/tasks/${encodeURIComponent(id)}?tz=${TZ}`, {
+    method: 'PATCH',
+    body: JSON.stringify(patch),
+  }).then(r => readJson<Task>(r));
+
+export const deleteTask = (id: string): Promise<void> =>
+  fetchWithAuth(`${BASE}/tasks/${encodeURIComponent(id)}`, { method: 'DELETE' })
+    .then(res => {
+      if (!res.ok) throw new Error(`Request failed: ${res.status}`);
+    });
+
+export const fetchAlarms = (): Promise<Alarm[]> => fetch(`${BASE}/alarms`).then(r => readJson<Alarm[]>(r));
+export const fetchNotifications = (): Promise<Notification[]> => fetch(`${BASE}/notifications`).then(r => readJson<Notification[]>(r));
 export const fetchNews = (): Promise<NewsItem[]> =>
   fetch(`${BASE}/news`).then(r => {
     if (!r.ok) throw new Error(`News fetch failed: ${r.status}`);
     return r.json();
   });
+
 export interface NewsDetails {
   uuid: string;
   title: string;
@@ -199,6 +179,6 @@ export interface NewsDetails {
   body: string | null;
 }
 export const fetchNewsDetails = (uuid: string): Promise<NewsDetails> =>
-  fetch(`${BASE}/news/${encodeURIComponent(uuid)}`).then(r => r.json().then(data => data.data));
+  fetch(`${BASE}/news/${encodeURIComponent(uuid)}`).then(r => readJson<{ data: NewsDetails }>(r)).then(d => d.data);
 
-export const fetchGallery = (): Promise<GalleryItem[]> => fetch(`${BASE}/gallery`).then(r => r.json());
+export const fetchGallery = (): Promise<GalleryItem[]> => fetch(`${BASE}/gallery`).then(r => readJson<GalleryItem[]>(r));

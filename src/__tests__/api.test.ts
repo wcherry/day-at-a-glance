@@ -1,6 +1,40 @@
 import request from "supertest";
 import { app } from "../index";
 
+const NEUTRINO = "https://www.getneutrino.app/api/v1";
+const NEW_YORK = "America/New_York";
+
+let fetchSpy: jest.SpyInstance;
+
+beforeEach(() => {
+  // Tuesday May 12, 10pm in New York, but already Wednesday May 13 in UTC.
+  // Only Date is faked; supertest needs real timers.
+  jest.useFakeTimers({
+    now: new Date("2026-05-13T02:00:00Z"),
+    doNotFake: [
+      "hrtime", "nextTick", "performance", "queueMicrotask", "setImmediate", "clearImmediate",
+      "setInterval", "clearInterval", "setTimeout", "clearTimeout",
+    ],
+  });
+  // No test may reach a live service; those that need a response call mockUpstream.
+  fetchSpy = jest.spyOn(global, "fetch").mockRejectedValue(new Error("Unexpected network call"));
+});
+
+afterEach(() => {
+  jest.useRealTimers();
+  jest.restoreAllMocks();
+});
+
+function mockUpstream(body: unknown, status = 200) {
+  fetchSpy.mockResolvedValue(new Response(JSON.stringify(body), { status }));
+}
+
+function upstreamCall(): { url: URL; init: RequestInit } {
+  expect(fetchSpy).toHaveBeenCalledTimes(1);
+  const [url, init] = fetchSpy.mock.calls[0];
+  return { url: new URL(url), init };
+}
+
 // ─── Health ───────────────────────────────────────────────────────────────────
 
 describe("GET /api/health", () => {
@@ -51,115 +85,180 @@ describe("GET /api/weather", () => {
 // ─── Calendar ─────────────────────────────────────────────────────────────────
 
 describe("GET /api/calendar", () => {
-  it("returns exactly 5 days", async () => {
-    const res = await request(app).get("/api/calendar");
+  const event = (overrides: object) => ({
+    id: "e1", title: "Standup", allDay: false, location: "Zoom", attendees: [], source: "local",
+    startTime: "2026-05-12T13:00:00Z", endTime: "2026-05-12T13:30:00Z",
+    ...overrides,
+  });
+  const getCalendar = (tz = NEW_YORK) =>
+    request(app).get("/api/calendar").query({ tz }).set("Authorization", "Bearer abc");
+
+  it("requests seven local days from Neutrino with the caller's token", async () => {
+    mockUpstream({ events: [] });
+    await getCalendar();
+
+    const { url, init } = upstreamCall();
+    expect(url.origin + url.pathname).toBe(`${NEUTRINO}/events`);
+    expect(url.searchParams.get("from")).toBe("2026-05-12T04:00:00.000Z");
+    expect(url.searchParams.get("to")).toBe("2026-05-19T03:59:59.999Z");
+    expect(init.headers).toMatchObject({ Authorization: "Bearer abc" });
+  });
+
+  it("returns seven labelled days starting from today in the caller's timezone", async () => {
+    mockUpstream({ events: [] });
+    const res = await getCalendar();
+
     expect(res.status).toBe(200);
-    expect(res.body).toHaveLength(5);
+    expect(res.body.map((d: { label: string }) => d.label))
+      .toEqual(["Today", "Tomorrow", "Thu", "Fri", "Sat", "Sun", "Mon"]);
+    expect(res.body[0]).toEqual({ label: "Today", dayName: "Tuesday", date: 12, month: "May", events: [] });
   });
 
-  it("first day is Today, Tuesday May 12", async () => {
-    const res = await request(app).get("/api/calendar");
-    const today = res.body[0];
-    expect(today.label).toBe("Today");
-    expect(today.dayName).toBe("Tuesday");
-    expect(today.date).toBe(12);
-    expect(today.month).toBe("May");
+  it("falls back to UTC for an unknown timezone", async () => {
+    mockUpstream({ events: [] });
+    const res = await getCalendar("Not/AZone");
+    expect(res.body[0]).toMatchObject({ dayName: "Wednesday", date: 13 });
   });
 
-  it("today has 7 events", async () => {
-    const res = await request(app).get("/api/calendar");
-    expect(res.body[0].events).toHaveLength(7);
+  it("maps events to local decimal hours on their local day", async () => {
+    mockUpstream({ events: [
+      event({}),
+      // 01:00 UTC on the 14th is still the evening of the 13th in New York
+      event({ title: "Dinner", location: null, startTime: "2026-05-14T01:00:00Z", endTime: "2026-05-14T02:15:00Z" }),
+    ] });
+    const res = await getCalendar();
+
+    expect(res.body[0].events).toEqual([
+      { title: "Standup", start: 9, end: 9.5, loc: "Zoom", color: expect.any(String) },
+    ]);
+    expect(res.body[1].events).toEqual([
+      { title: "Dinner", start: 21, end: 22.25, loc: "", color: expect.any(String) },
+    ]);
   });
 
-  it("today's first event is Standup at 9 on Zoom", async () => {
-    const res = await request(app).get("/api/calendar");
-    const standup = res.body[0].events[0];
-    expect(standup.title).toBe("Standup");
-    expect(standup.start).toBe(9);
-    expect(standup.end).toBe(9.5);
-    expect(standup.loc).toBe("Zoom");
-    expect(standup.color).toBe("blue");
+  it("sorts each day's events by start time", async () => {
+    mockUpstream({ events: [
+      event({ title: "Late", startTime: "2026-05-12T20:00:00Z", endTime: "2026-05-12T21:00:00Z" }),
+      event({ title: "Early" }),
+    ] });
+    const res = await getCalendar();
+    expect(res.body[0].events.map((e: { title: string }) => e.title)).toEqual(["Early", "Late"]);
   });
 
-  it("saturday is last and has 2 events", async () => {
-    const res = await request(app).get("/api/calendar");
-    const sat = res.body[4];
-    expect(sat.label).toBe("Sat");
-    expect(sat.events).toHaveLength(2);
+  it("passes through an upstream 401 so the client can refresh its token", async () => {
+    mockUpstream({ error: "unauthorized" }, 401);
+    const res = await getCalendar();
+    expect(res.status).toBe(401);
+    expect(res.body.error).toBeDefined();
   });
 });
 
 // ─── Tasks ────────────────────────────────────────────────────────────────────
 
+const neutrinoTask = (overrides: object = {}) => ({
+  id: "t1", title: "Water plants", done: false, dueDate: null, notes: null, position: 0,
+  createdAt: "2026-05-01T00:00:00Z", updatedAt: "2026-05-01T00:00:00Z",
+  ...overrides,
+});
+
 describe("GET /api/tasks", () => {
-  it("returns 8 tasks initially", async () => {
-    const res = await request(app).get("/api/tasks");
+  it("forwards the caller's token and returns mapped tasks", async () => {
+    mockUpstream({ tasks: [neutrinoTask({ done: true })] });
+    const res = await request(app).get("/api/tasks").set("Authorization", "Bearer abc");
+
     expect(res.status).toBe(200);
-    expect(res.body.length).toBeGreaterThanOrEqual(8);
+    expect(res.body).toEqual([{ id: "t1", title: "Water plants", done: true, due: "", priority: "normal" }]);
+    const { url, init } = upstreamCall();
+    expect(url.href).toBe(`${NEUTRINO}/tasks`);
+    expect(init.headers).toMatchObject({ Authorization: "Bearer abc" });
   });
 
-  it("task 1 is overdue", async () => {
-    const res = await request(app).get("/api/tasks");
-    const t = res.body.find((x: { id: number }) => x.id === 1);
-    expect(t.priority).toBe("overdue");
-    expect(t.done).toBe(false);
+  it("forwards listId", async () => {
+    mockUpstream({ tasks: [] });
+    await request(app).get("/api/tasks").query({ listId: "a&b" });
+    expect(upstreamCall().url.searchParams.get("listId")).toBe("a&b");
   });
 
-  it("task 8 (water plants) is done", async () => {
+  it.each([
+    ["2026-05-10", "May 10", "overdue"],
+    ["2026-05-11", "Yesterday", "overdue"],
+    ["2026-05-12", "Today", "important"],
+    ["2026-05-13", "Tomorrow", "normal"],
+    ["2026-05-20", "May 20", "normal"],
+  ])("a task due %s is shown as %s with %s priority", async (dueDate, due, priority) => {
+    mockUpstream({ tasks: [neutrinoTask({ dueDate })] });
+    const res = await request(app).get("/api/tasks").query({ tz: NEW_YORK });
+    expect(res.body[0]).toMatchObject({ due, priority });
+  });
+
+  it("passes through an upstream 401 so the client can refresh its token", async () => {
+    mockUpstream({ error: "unauthorized" }, 401);
     const res = await request(app).get("/api/tasks");
-    const t = res.body.find((x: { id: number }) => x.id === 8);
-    expect(t.done).toBe(true);
+    expect(res.status).toBe(401);
   });
 });
 
 describe("POST /api/tasks", () => {
-  it("creates a task and returns 201", async () => {
-    const res = await request(app)
-      .post("/api/tasks")
-      .send({ title: "Test task", due: "Fri", priority: "normal" });
+  it("forwards the body and returns the created task with 201", async () => {
+    mockUpstream(neutrinoTask({ title: "Test task", dueDate: "2026-05-12" }), 201);
+    const body = { title: "Test task", dueDate: "2026-05-12" };
+    const res = await request(app).post("/api/tasks").query({ tz: NEW_YORK }).send(body);
+
     expect(res.status).toBe(201);
-    expect(res.body.title).toBe("Test task");
-    expect(res.body.id).toBeGreaterThan(8);
-    expect(res.body.done).toBe(false);
+    expect(res.body).toEqual({ id: "t1", title: "Test task", done: false, due: "Today", priority: "important" });
+    const { url, init } = upstreamCall();
+    expect(url.href).toBe(`${NEUTRINO}/tasks`);
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(init.body as string)).toEqual(body);
   });
 
-  it("returns 400 when title is missing", async () => {
-    const res = await request(app)
-      .post("/api/tasks")
-      .send({ due: "Mon" });
+  it("passes through an upstream validation error", async () => {
+    mockUpstream({ error: "title is required" }, 400);
+    const res = await request(app).post("/api/tasks").send({ dueDate: null });
     expect(res.status).toBe(400);
     expect(res.body.error).toBeDefined();
   });
 });
 
 describe("PATCH /api/tasks/:id", () => {
-  it("marks a task done", async () => {
-    const res = await request(app)
-      .patch("/api/tasks/1")
-      .send({ done: true });
+  it("forwards the change and returns the updated task", async () => {
+    mockUpstream(neutrinoTask({ done: true }));
+    const res = await request(app).patch("/api/tasks/t1").send({ done: true });
+
     expect(res.status).toBe(200);
     expect(res.body.done).toBe(true);
+    const { url, init } = upstreamCall();
+    expect(url.href).toBe(`${NEUTRINO}/tasks/t1`);
+    expect(init.method).toBe("PATCH");
+    expect(JSON.parse(init.body as string)).toEqual({ done: true });
   });
 
-  it("returns 404 for unknown id", async () => {
-    const res = await request(app)
-      .patch("/api/tasks/9999")
-      .send({ done: true });
+  it("returns 404 for an unknown id", async () => {
+    mockUpstream({ error: "not found" }, 404);
+    const res = await request(app).patch("/api/tasks/missing").send({ done: true });
     expect(res.status).toBe(404);
   });
 });
 
 describe("DELETE /api/tasks/:id", () => {
-  it("deletes a task and returns 204", async () => {
-    // First create a task to delete
-    const create = await request(app)
-      .post("/api/tasks")
-      .send({ title: "To be deleted" });
-    const id = create.body.id;
+  it.each([
+    ["deleted", 200],
+    ["already gone", 404],
+  ])("returns 204 when the task is %s", async (_case, upstreamStatus) => {
+    mockUpstream({}, upstreamStatus);
+    const res = await request(app).delete("/api/tasks/t1");
 
-    const del = await request(app).delete(`/api/tasks/${id}`);
-    expect(del.status).toBe(204);
-    expect(del.body).toEqual({});
+    expect(res.status).toBe(204);
+    expect(res.body).toEqual({});
+    const { url, init } = upstreamCall();
+    expect(url.href).toBe(`${NEUTRINO}/tasks/t1`);
+    expect(init.method).toBe("DELETE");
+  });
+
+  it("passes through other upstream errors", async () => {
+    mockUpstream({ error: "forbidden" }, 403);
+    const res = await request(app).delete("/api/tasks/t1");
+    expect(res.status).toBe(403);
   });
 });
 
