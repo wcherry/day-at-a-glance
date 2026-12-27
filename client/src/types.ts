@@ -12,7 +12,7 @@ export interface Weather {
   threeDay: ThreeDayForecast[];
 }
 export interface CalendarEvent {
-  start: number; end: number; title: string; loc: string; color: string;
+  start: number; end: number; allDay: boolean; title: string; loc: string; color: string;
 }
 export interface CalendarDay {
   label: string; dayName: string; date: number; month: string;

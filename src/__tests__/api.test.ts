@@ -101,6 +101,7 @@ describe("GET /api/calendar", () => {
     expect(url.origin + url.pathname).toBe(`${NEUTRINO}/calendar/events`);
     expect(url.searchParams.get("from")).toBe("2026-05-12T04:00:00.000Z");
     expect(url.searchParams.get("to")).toBe("2026-05-19T03:59:59.999Z");
+    expect(url.searchParams.get("exceptions")).toBe("true");
     expect(init.headers).toMatchObject({ Authorization: "Bearer abc" });
   });
 
@@ -129,11 +130,69 @@ describe("GET /api/calendar", () => {
     const res = await getCalendar();
 
     expect(res.body[0].events).toEqual([
-      { title: "Standup", start: 9, end: 9.5, loc: "Zoom", color: expect.any(String) },
+      { title: "Standup", start: 9, end: 9.5, allDay: false, loc: "Zoom", color: expect.any(String) },
     ]);
     expect(res.body[1].events).toEqual([
-      { title: "Dinner", start: 21, end: 22.25, loc: "", color: expect.any(String) },
+      { title: "Dinner", start: 21, end: 22.25, allDay: false, loc: "", color: expect.any(String) },
     ]);
+  });
+
+  const titlesByDay = (body: Array<{ events: Array<{ title: string }> }>) =>
+    body.map(day => day.events.map(e => e.title));
+
+  it("shows a repeating event that began before the range on each of its days", async () => {
+    mockUpstream({ events: [event({
+      startTime: "2026-01-05T14:00:00Z", endTime: "2026-01-05T14:30:00Z",
+      recurrenceRule: "FREQ=WEEKLY;BYDAY=MO,WE,FR",
+    })] });
+    const res = await getCalendar();
+    expect(titlesByDay(res.body)).toEqual([[], ["Standup"], [], ["Standup"], [], [], ["Standup"]]);
+    // 9am in January is still 9am after the clocks change
+    expect(res.body[1].events[0]).toMatchObject({ start: 9, end: 9.5 });
+  });
+
+  it("applies cancelled and moved occurrences", async () => {
+    const exception = (id: string, day: string, overrides: object) => event({
+      id, recurringEventId: "e1", originalStartTime: `${day}T13:00:00Z`,
+      startTime: `${day}T13:00:00Z`, endTime: `${day}T13:30:00Z`, cancelled: false, ...overrides,
+    });
+    mockUpstream({ events: [
+      event({ recurrenceRule: "FREQ=DAILY;COUNT=4" }),
+      exception("x1", "2026-05-13", { cancelled: true }),
+      exception("x2", "2026-05-14", {
+        title: "Planning", startTime: "2026-05-15T18:00:00Z", endTime: "2026-05-15T19:00:00Z",
+      }),
+    ] });
+    const res = await getCalendar();
+    expect(titlesByDay(res.body)).toEqual([["Standup"], [], [], ["Standup", "Planning"], [], [], []]);
+  });
+
+  it.each([NEW_YORK, "Asia/Tokyo"])("shows all-day events first, on their own dates, in %s", async tz => {
+    mockUpstream({ events: [
+      event({}),
+      event({ title: "Trip", allDay: true, startTime: "2026-05-13T00:00:00Z", endTime: "2026-05-14T23:59:59Z" }),
+    ] });
+    const res = await getCalendar(tz);
+    const tripDates = res.body
+      .filter((d: { events: Array<{ title: string }> }) => d.events[0]?.title === "Trip")
+      .map((d: { date: number }) => d.date);
+    expect(tripDates).toEqual([13, 14]);
+  });
+
+  it("splits an overnight event across both days", async () => {
+    mockUpstream({ events: [event({
+      title: "Night shift", startTime: "2026-05-13T02:00:00Z", endTime: "2026-05-13T10:00:00Z",
+    })] });
+    const res = await getCalendar();
+    expect(res.body[0].events[0]).toMatchObject({ start: 22, end: 24 });
+    expect(res.body[1].events[0]).toMatchObject({ start: 0, end: 6 });
+  });
+
+  it("returns seven different days in the week the clocks go back", async () => {
+    jest.setSystemTime(new Date("2026-10-30T16:00:00Z"));
+    mockUpstream({ events: [] });
+    const res = await getCalendar();
+    expect(res.body.map((d: { date: number }) => d.date)).toEqual([30, 31, 1, 2, 3, 4, 5]);
   });
 
   it("sorts each day's events by start time", async () => {

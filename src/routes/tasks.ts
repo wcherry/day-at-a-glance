@@ -1,4 +1,5 @@
 import { Router, Request, Response } from "express";
+import { safeTz } from "../lib/time";
 import { asyncHandler } from "../middleware/errors";
 
 const TASKS_URL = "https://www.getneutrino.app/api/v1/calendar/tasks";
@@ -21,11 +22,6 @@ function forwardHeaders(req: Request): Record<string, string> {
   const auth = req.headers["authorization"];
   if (auth) headers["Authorization"] = auth as string;
   return headers;
-}
-
-function safeTz(tz: unknown): string {
-  if (typeof tz !== "string" || !tz) return "UTC";
-  try { Intl.DateTimeFormat(undefined, { timeZone: tz }); return tz; } catch { return "UTC"; }
 }
 
 // Returns today's YYYY-MM-DD in the given timezone.
