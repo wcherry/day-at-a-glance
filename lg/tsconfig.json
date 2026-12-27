@@ -1,0 +1,12 @@
+{
+  "extends": "../client/tsconfig.json",
+  "compilerOptions": {
+    "types": ["node"],
+    // The files shared from client/ use this app's React, so there is only ever one.
+    "paths": {
+      "react": ["./node_modules/@types/react"],
+      "react/*": ["./node_modules/@types/react/*"]
+    }
+  },
+  "include": ["src"]
+}

@@ -1,11 +1,11 @@
 import { Router, Request, Response } from "express";
 import { asyncHandler } from "../middleware/errors";
 
-const NEUTRINO_BASE = "https://www.getneutrino.app/api/v1";
+export const NEUTRINO_BASE = "https://www.getneutrino.app/api/v1";
 
 const router = Router();
 
-function extractTokens(data: Record<string, unknown>) {
+export function extractTokens(data: Record<string, unknown>) {
   return {
     token: (data.accessToken ?? data.access_token ?? '') as string,
     refresh_token: (data.refreshToken ?? data.refresh_token ?? '') as string,
@@ -13,7 +13,7 @@ function extractTokens(data: Record<string, unknown>) {
   };
 }
 
-async function safeErrorJson(fetchRes: globalThis.Response): Promise<unknown> {
+export async function safeErrorJson(fetchRes: globalThis.Response): Promise<unknown> {
   const text = await fetchRes.text();
   try { return JSON.parse(text); } catch { return { error: text }; }
 }
@@ -44,6 +44,22 @@ router.post("/refresh", asyncHandler(async (req: Request, res: Response) => {
   if (!upstream.ok) { res.status(upstream.status).json(await safeErrorJson(upstream)); return; }
   const data = await upstream.json() as Record<string, unknown>;
   res.json(extractTokens(data));
+}));
+
+// Ends a session at Neutrino, so a device that is signed out leaves nothing usable behind.
+export async function revokeSession(refreshToken: string): Promise<void> {
+  const upstream = await fetch(`${NEUTRINO_BASE}/oauth/revoke`, {
+    method: "POST",
+    body: new URLSearchParams({ token: refreshToken }),
+  });
+  if (!upstream.ok) throw new Error(`Revoke failed: ${upstream.status}`);
+}
+
+router.post("/logout", asyncHandler(async (req: Request, res: Response) => {
+  const token = req.body?.refresh_token;
+  if (typeof token !== "string" || !token) { res.status(400).json({ error: "refresh_token is required" }); return; }
+  await revokeSession(token);
+  res.status(204).send();
 }));
 
 export default router;

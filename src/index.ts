@@ -12,6 +12,8 @@ import alarmsRouter        from "./routes/alarms";
 import notificationsRouter from "./routes/notifications";
 import newsRouter          from "./routes/news";
 import galleryRouter       from "./routes/gallery";
+import placesRouter        from "./routes/places";
+import tvRouter            from "./routes/tv";
 
 const app = express();
 const PORT = process.env.PORT ?? 3000;
@@ -34,6 +36,8 @@ app.use("/api/alarms",        alarmsRouter);
 app.use("/api/notifications", notificationsRouter);
 app.use("/api/news",          newsRouter);
 app.use("/api/gallery",       galleryRouter);
+app.use("/api/places",        placesRouter);
+app.use("/api/tv",            tvRouter);
 
 // Unmatched /api/* routes get a JSON 404 so the SPA fallback doesn't eat them.
 app.use("/api", (_req, res) => res.status(404).json({ error: "Not found" }));

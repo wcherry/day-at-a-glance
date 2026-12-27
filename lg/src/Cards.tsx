@@ -1,0 +1,145 @@
+import { useEffect, useRef } from 'react';
+import { EVENT_COLORS } from '../../client/src/components/CalendarWidget';
+import { WxGlyph } from '../../client/src/components/WeatherStrip';
+import type { CalendarDay, CalendarEvent, NewsItem, Task, Theme, Weather } from '../../client/src/types';
+import { formatHour, formatTemp } from '../../client/src/utils';
+import type { Loaded } from './data';
+import { eventSpan, isOver } from './model';
+import type { Settings } from './settings';
+import { Button } from './ui';
+
+const TASK_COLORS: Record<Task['priority'], string> = { overdue: '#e34a52', important: '#f0a830', normal: '#7d8590' };
+const STORY_MILLIS = 20_000;
+
+/** What a card says while it has nothing to show. */
+function Waiting({ of, what }: { of: { failed: boolean; reload: () => void }; what: string }) {
+  if (!of.failed) return <div className="waiting">Loading {what}…</div>;
+  return <div className="waiting">Couldn’t load {what}.<Button onClick={of.reload}>Try again</Button></div>;
+}
+
+export function ClockCard({ now, settings, offline, onSettings }: { now: Date; settings: Settings; offline: boolean; onSettings: () => void }) {
+  const [time, half] = now.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hourCycle: settings.fmt === '24h' ? 'h23' : 'h12' }).split(/\s/);
+  return (
+    <section className="card clock">
+      <div className="time">{time}{half && <small>{half}</small>}</div>
+      <div className="under-time">
+        <span>{now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}{offline && <em>Offline</em>}</span>
+        <Button className="pill small" onClick={onSettings}>Settings</Button>
+      </div>
+    </section>
+  );
+}
+
+export function WeatherCard({ weather, settings, theme, now, onPlace }: { weather: Loaded<Weather>; settings: Settings; theme: Theme; now: Date; onPlace: () => void }) {
+  const w = weather.data, { units, fmt } = settings;
+  if (!settings.place) return <section className="card weather"><div className="waiting">Weather needs to know where you are.<Button onClick={onPlace}>Set your city</Button></div></section>;
+  if (!w) return <section className="card weather"><Waiting of={weather} what="the weather" /></section>;
+  const start = Math.max(0, w.hourly.findIndex((h) => h.h === now.getHours()));
+  return (
+    <section className="card weather">
+      <div className="now">
+        <WxGlyph cond={w.condition} size={130} theme={theme} />
+        <div>
+          <div className="degrees">{formatTemp(w.nowF, units)}</div>
+          <div className="sub">{formatTemp(w.highF, units)} / {formatTemp(w.lowF, units)}</div>
+        </div>
+      </div>
+      <div className="ahead">
+        <div className="sub where">{w.location} · <span className="cond">{w.condition}</span> · feels {formatTemp(w.feelsLikeF, units)}</div>
+        <div className="hours">
+          {w.hourly.slice(start, start + 7).map((h, i) => (
+            <div key={i} className="hour">
+              <span className="sub">{i ? formatHour(h.h, fmt) : 'Now'}</span>
+              <WxGlyph cond={h.cond} size={48} theme={theme} />
+              <b>{formatTemp(h.f, units)}</b>
+              <span className="rain">{h.pop >= 30 ? `${h.pop}%` : ''}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+      <div className="days">
+        {w.threeDay.map((d) => (
+          <div key={d.day}><span className="sub">{d.day}</span><WxGlyph cond={d.cond} size={44} theme={theme} /><b>{formatTemp(d.highF, units)}</b><span className="sub">{formatTemp(d.lowF, units)}</span></div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+export function Event({ event, settings, over, full }: { event: CalendarEvent; settings: Settings; over: boolean; full?: boolean }) {
+  const { bg, bar } = EVENT_COLORS[event.color] ?? EVENT_COLORS.blue;
+  return (
+    <div className={`event${over ? ' over' : ''}`} style={{ background: bg, borderColor: bar }}>
+      <b>{event.title}</b>
+      <span className="sub">{eventSpan(event, settings.fmt)}{full && event.loc ? ` · ${event.loc}` : ''}</span>
+    </div>
+  );
+}
+
+export function CalendarCard({ days, settings, now, onDay }: { days: Loaded<CalendarDay[]>; settings: Settings; now: Date; onDay: (day: CalendarDay, today: boolean) => void }) {
+  if (!days.data) return <section className="card calendar"><Waiting of={days} what="your calendar" /></section>;
+  return (
+    <section className="card calendar">
+      {days.data.slice(0, 5).map((day, i) => {
+        // On the card, what is still to come goes first: there may not be room for it all.
+        const over = (e: CalendarEvent) => i === 0 && isOver(e, now);
+        const events = [...day.events].sort((a, b) => Number(over(a)) - Number(over(b)));
+        return (
+          <Button key={`${day.month}${day.date}`} className={`day${i ? '' : ' today'}`} onClick={() => onDay(day, !i)}>
+            <span className="name">{i ? day.dayName.slice(0, 3) : 'Today'}</span>
+            <span className="date">{day.date}</span>
+            {events.length ? events.map((e, n) => <Event key={n} event={e} settings={settings} over={over(e)} full={!i} />) : <span className="sub">Free</span>}
+          </Button>
+        );
+      })}
+    </section>
+  );
+}
+
+export function TasksCard({ tasks, onToggle }: { tasks: Loaded<Task[]>; onToggle: (task: Task) => void }) {
+  if (!tasks.data) return <section className="card tasks"><Waiting of={tasks} what="your tasks" /></section>;
+  const left = tasks.data.filter((t) => !t.done).length;
+  return (
+    <section className="card tasks">
+      <h2>Tasks <span className="sub">{left || ''}</span></h2>
+      {!tasks.data.length && <div className="waiting">Nothing to do.</div>}
+      <div className="list" data-scroll>
+        {tasks.data.map((t) => (
+          <Button key={t.id} className={`task${t.done ? ' done' : ''}`} onClick={() => onToggle(t)}>
+            <i style={{ borderColor: TASK_COLORS[t.priority], background: t.done ? TASK_COLORS[t.priority] : undefined }}>{t.done && '✓'}</i>
+            <span className="title">{t.title}</span>
+            <span className="sub">{t.due}</span>
+          </Button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+/** Stories side by side. They move along by themselves until someone is among them. */
+export function NewsCard({ news, active, onOpen }: { news: Loaded<NewsItem[]>; active: boolean; onOpen: (item: NewsItem) => void }) {
+  const row = useRef<HTMLDivElement>(null);
+  const loaded = !!news.data?.length;
+  useEffect(() => {
+    if (!loaded || !active) return;
+    const timer = setInterval(() => {
+      const el = row.current;
+      if (!el || document.hidden || el.contains(document.activeElement)) return;
+      const end = el.scrollLeft + el.clientWidth >= el.scrollWidth - 4;
+      el.scrollTo({ left: end ? 0 : el.scrollLeft + el.clientWidth + 20, behavior: end ? 'auto' : 'smooth' });
+    }, STORY_MILLIS);
+    return () => clearInterval(timer);
+  }, [loaded, active]);
+  if (!news.data) return <section className="card news"><Waiting of={news} what="the news" /></section>;
+  if (!loaded) return <section className="card news"><div className="waiting">No stories just now.</div></section>;
+  return (
+    <section className="news" ref={row} data-scroll>
+      {news.data.map((item) => (
+        <Button key={item.id} className="card story" onClick={() => onOpen(item)}>
+          <span className="sub">{item.src} · {item.time}</span>
+          <b>{item.title}</b>
+        </Button>
+      ))}
+    </section>
+  );
+}
