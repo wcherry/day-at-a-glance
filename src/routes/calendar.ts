@@ -98,7 +98,7 @@ router.get("/", async (req: Request, res: Response) => {
   const todayYmd = ymdTz(today, tz);
   const tomorrowYmd = ymdTz(new Date(today.getTime() + 24 * 60 * 60 * 1000), tz);
 
-  const url = `${NEUTRINO_BASE}/events?from=${encodeURIComponent(today.toISOString())}&to=${encodeURIComponent(endDate.toISOString())}`;
+  const url = `${NEUTRINO_BASE}/calendar/events?from=${encodeURIComponent(today.toISOString())}&to=${encodeURIComponent(endDate.toISOString())}`;
 
   try {
     const upstream = await fetch(url, { headers });

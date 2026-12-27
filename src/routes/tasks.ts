@@ -1,13 +1,15 @@
 import { Router, Request, Response } from "express";
 import { asyncHandler } from "../middleware/errors";
 
-const NEUTRINO_BASE = "https://www.getneutrino.app/api/v1";
+const TASKS_URL = "https://www.getneutrino.app/api/v1/calendar/tasks";
 
 interface NeutrinoTask {
   id: string;
   title: string;
   done: boolean;
   dueDate: string | null;
+  // True when dueDate is an exact instant; otherwise it is midnight UTC standing for a calendar date.
+  dueHasTime?: boolean;
   notes: string | null;
   position: number;
   createdAt: string;
@@ -31,18 +33,23 @@ function todayYmd(tz: string): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(new Date());
 }
 
-function derivePriority(dueDate: string | null, tz: string): "overdue" | "important" | "normal" {
-  if (!dueDate) return "normal";
-  const due = dueDate.substring(0, 10);
+// Returns the task's due day as YYYY-MM-DD, or null if it has no due date.
+function dueYmd(t: NeutrinoTask, tz: string): string | null {
+  if (!t.dueDate) return null;
+  if (!t.dueHasTime) return t.dueDate.substring(0, 10);
+  return new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(new Date(t.dueDate));
+}
+
+function derivePriority(due: string | null, tz: string): "overdue" | "important" | "normal" {
+  if (!due) return "normal";
   const today = todayYmd(tz);
   if (due < today) return "overdue";
   if (due === today) return "important";
   return "normal";
 }
 
-function formatDue(dueDate: string | null, tz: string): string {
-  if (!dueDate) return "";
-  const due = dueDate.substring(0, 10);
+function formatDue(due: string | null, tz: string): string {
+  if (!due) return "";
   const today = todayYmd(tz);
   if (due === today) return "Today";
   const now = new Date();
@@ -55,12 +62,13 @@ function formatDue(dueDate: string | null, tz: string): string {
 }
 
 function mapTask(t: NeutrinoTask, tz: string) {
+  const due = dueYmd(t, tz);
   return {
     id: t.id,
     title: t.title,
     done: t.done,
-    due: formatDue(t.dueDate, tz),
-    priority: derivePriority(t.dueDate, tz),
+    due: formatDue(due, tz),
+    priority: derivePriority(due, tz),
   };
 }
 
@@ -69,18 +77,18 @@ const router = Router();
 router.get("/", asyncHandler(async (req: Request, res: Response) => {
   const tz = safeTz(req.query.tz);
   const url = req.query.listId
-    ? `${NEUTRINO_BASE}/tasks?listId=${encodeURIComponent(req.query.listId as string)}`
-    : `${NEUTRINO_BASE}/tasks`;
+    ? `${TASKS_URL}?listId=${encodeURIComponent(req.query.listId as string)}`
+    : TASKS_URL;
   const headers = forwardHeaders(req);
   const upstream = await fetch(url, { headers });
   if (!upstream.ok) { res.status(upstream.status).json({ error: "Tasks fetch failed" }); return; }
-  const data: { tasks: NeutrinoTask[] } = await upstream.json() as { tasks: NeutrinoTask[] };
-  res.json(data.tasks.map(t => mapTask(t, tz)));
+  const data = await upstream.json() as NeutrinoTask[];
+  res.json(data.map(t => mapTask(t, tz)));
 }));
 
 router.post("/", asyncHandler(async (req: Request, res: Response) => {
   const tz = safeTz(req.query.tz);
-  const upstream = await fetch(`${NEUTRINO_BASE}/tasks`, {
+  const upstream = await fetch(TASKS_URL, {
     method: "POST",
     headers: forwardHeaders(req),
     body: JSON.stringify(req.body),
@@ -92,7 +100,7 @@ router.post("/", asyncHandler(async (req: Request, res: Response) => {
 
 router.patch("/:id", asyncHandler(async (req: Request, res: Response) => {
   const tz = safeTz(req.query.tz);
-  const upstream = await fetch(`${NEUTRINO_BASE}/tasks/${encodeURIComponent(req.params.id)}`, {
+  const upstream = await fetch(`${TASKS_URL}/${encodeURIComponent(req.params.id)}`, {
     method: "PATCH",
     headers: forwardHeaders(req),
     body: JSON.stringify(req.body),
@@ -103,7 +111,7 @@ router.patch("/:id", asyncHandler(async (req: Request, res: Response) => {
 }));
 
 router.delete("/:id", asyncHandler(async (req: Request, res: Response) => {
-  const upstream = await fetch(`${NEUTRINO_BASE}/tasks/${encodeURIComponent(req.params.id)}`, {
+  const upstream = await fetch(`${TASKS_URL}/${encodeURIComponent(req.params.id)}`, {
     method: "DELETE",
     headers: forwardHeaders(req),
   });
