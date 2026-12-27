@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { Theme, GalleryItem, TempUnit, TimeFormat, ThemeOverride, CalendarMode } from '../types';
+import { VERSION_LABEL } from '../version';
 
 interface Tweaks {
   units: TempUnit;
@@ -184,6 +185,8 @@ export default function TweaksPanel({ tweaks, onTweakChange, gallery, theme }: T
             style={{ width: 36, height: 28, border: 'none', borderRadius: 6, cursor: 'pointer' }}
           />
         ))}
+
+        <div style={{ marginTop: 16, fontSize: 11, color: theme.sub, textAlign: 'center' }}>{VERSION_LABEL}</div>
       </div>
     </>
   );

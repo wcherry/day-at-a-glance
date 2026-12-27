@@ -6,3 +6,6 @@ client/dist
 .git
 .gitignore
 docs
+.github
+.env*
+**/.DS_Store

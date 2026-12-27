@@ -1,0 +1,93 @@
+name: Build and Publish Image
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  # Major and minor for the version the UI reports; the patch is the run number
+  # offset by BASE_NUMBER, so every published image gets its own patch without
+  # anything being committed back, and the count restarts for each minor.
+  # Bump both by hand when a release calls for it: BASE_NUMBER is the run number
+  # of the last build on the *previous* minor.
+  BASE_VERSION: "1.0"
+  BASE_NUMBER: 0
+
+jobs:
+  checks:
+    uses: ./.github/workflows/checks.yml
+
+  build-and-push:
+    needs: checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Resolved once so the image tag and the version shown in the UI are the
+      # same string.
+      - name: Resolve app version
+        id: version
+        run: echo "version=${BASE_VERSION}.$(( GITHUB_RUN_NUMBER - BASE_NUMBER ))" >> "$GITHUB_OUTPUT"
+
+      - name: Extract Docker metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/day-at-a-glance
+          tags: |
+            type=ref,event=branch
+            type=sha
+            type=raw,value=${{ steps.version.outputs.version }}
+            type=raw,value=latest,enable={{is_default_branch}}
+
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile
+          push: true
+          build-args: |
+            APP_VERSION=${{ steps.version.outputs.version }}
+            BUILD_COMMIT=${{ github.sha }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  # GHCR has no retention policy of its own, so every build would stay forever.
+  # Keeps the 5 most recent images and deletes everything older. This action
+  # treats an image and its untagged child manifests as one unit, which is why
+  # it is used instead of actions/delete-package-versions.
+  cleanup:
+    needs: build-and-push
+    runs-on: ubuntu-latest
+    permissions:
+      packages: write
+    steps:
+      - name: Delete all but the 5 newest images
+        uses: dataaxiom/ghcr-cleanup-action@v1.3.0
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          owner: ${{ github.repository_owner }}
+          package: day-at-a-glance
+          keep-n-tagged: 5
+          delete-untagged: true
+          delete-ghost-images: true
+          delete-partial-images: true
+          validate: true
