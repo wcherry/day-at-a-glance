@@ -1,8 +1,12 @@
 import { useEffect, useRef } from 'react';
 import { EVENT_COLORS } from '../../client/src/components/CalendarWidget';
+import Flip from '../../client/src/components/Flip';
 import Picture from '../../client/src/components/Picture';
 import { WxGlyph } from '../../client/src/components/WeatherStrip';
-import type { CalendarDay, CalendarEvent, NewsItem, Task, Theme, Weather } from '../../client/src/types';
+import { useFitText } from '../../client/src/hooks/useFitText';
+import type { useQuotes } from '../../client/src/hooks/useQuotes';
+import { quoted, SOURCE_NAMES } from '../../client/src/quotes';
+import type { CalendarDay, CalendarEvent, NewsItem, Quote, Task, Theme, Weather } from '../../client/src/types';
 import { formatHour, formatTemp } from '../../client/src/utils';
 import type { Loaded } from './data';
 import { eventSpan, isOver } from './model';
@@ -31,24 +35,42 @@ export function ClockCard({ now, settings, offline, onSettings }: { now: Date; s
   );
 }
 
-export function WeatherCard({ weather, settings, theme, now, onPlace }: { weather: Loaded<Weather>; settings: Settings; theme: Theme; now: Date; onPlace: () => void }) {
+function QuoteFace({ quote }: { quote: Quote }) {
+  const { box, text } = useFitText(72, 24);
+  return (
+    <>
+      <div className="quote" ref={box}><div ref={text}>{quoted(quote.text)}</div></div>
+      <div className="by">
+        <span className="who"><b>{quote.author}</b>{quote.author && quote.work && ', '}{quote.work}</span>
+        <span className="sub">{quote.source === 'zenquotes' ? 'zenquotes.io' : SOURCE_NAMES[quote.source]}</span>
+      </div>
+    </>
+  );
+}
+
+export function WeatherCard({ weather, quotes, settings, theme, now, onPlace }: {
+  weather: Loaded<Weather>; quotes: ReturnType<typeof useQuotes>; settings: Settings; theme: Theme; now: Date; onPlace: () => void;
+}) {
   const w = weather.data, { units, fmt } = settings;
   if (!settings.place) return <section className="card weather"><div className="waiting">Weather needs to know where you are.<Button onClick={onPlace}>Set your city</Button></div></section>;
   if (!w) return <section className="card weather"><Waiting of={weather} what="the weather" /></section>;
   const start = Math.max(0, w.hourly.findIndex((h) => h.h === now.getHours()));
-  return (
-    <section className="card weather">
-      <div className="now">
-        <WxGlyph cond={w.condition} size={130} theme={theme} />
-        <div>
-          <div className="degrees">{formatTemp(w.nowF, units)}</div>
-          <div className="sub">{formatTemp(w.highF, units)} / {formatTemp(w.lowF, units)}</div>
-        </div>
+  const hours = settings.size === 'compact' ? 10 : quotes.ready ? 6 : 7;
+  const today = (
+    <div className="now">
+      <WxGlyph cond={w.condition} size={130} theme={theme} />
+      <div>
+        <div className="degrees">{formatTemp(w.nowF, units)}</div>
+        <div className="sub">{formatTemp(w.highF, units)} / {formatTemp(w.lowF, units)}</div>
       </div>
+    </div>
+  );
+  const forecast = (
+    <>
       <div className="ahead">
         <div className="sub where">{w.location} · <span className="cond">{w.condition}</span> · feels {formatTemp(w.feelsLikeF, units)}</div>
         <div className="hours">
-          {w.hourly.slice(start, start + (settings.size === 'compact' ? 10 : 7)).map((h, i) => (
+          {w.hourly.slice(start, start + hours).map((h, i) => (
             <div key={i} className="hour">
               <span className="sub">{i ? formatHour(h.h, fmt) : 'Now'}</span>
               <WxGlyph cond={h.cond} size={48} theme={theme} />
@@ -63,6 +85,17 @@ export function WeatherCard({ weather, settings, theme, now, onPlace }: { weathe
           <div key={d.day}><span className="sub">{d.day}</span><WxGlyph cond={d.cond} size={44} theme={theme} /><b>{formatTemp(d.highF, units)}</b><span className="sub">{formatTemp(d.lowF, units)}</span></div>
         ))}
       </div>
+    </>
+  );
+  if (!quotes.ready) return <section className="card weather">{today}{forecast}</section>;
+  const { quote } = quotes;
+  // The temperature stays, and the rest shares its place with the quotes.
+  return (
+    <section className="weather split">
+      <div className="card">{today}</div>
+      <Flip className="turning" side={quote ? `quote ${quotes.turn}` : 'weather'}>
+        <Button className={`card side${quote ? ' quoting' : ''}`} onClick={quotes.flip}>{quote ? <QuoteFace quote={quote} /> : forecast}</Button>
+      </Flip>
     </section>
   );
 }

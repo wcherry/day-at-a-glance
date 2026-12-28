@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { Theme, GalleryItem, TempUnit, TimeFormat, ThemeOverride, CalendarMode } from '../types';
 import type { Synced } from '../hooks/useSettings';
+import QuoteSettings from './QuoteSettings';
 import TopicPicker from './TopicPicker';
 import { VERSION_LABEL } from '../version';
 
@@ -193,6 +194,8 @@ export default function TweaksPanel({ tweaks, onTweakChange, gallery, theme, syn
           News Topics
         </div>
         <TopicPicker synced={synced} theme={theme} />
+
+        <QuoteSettings synced={synced} theme={theme} open={open} />
 
         <div style={{ marginTop: 16, fontSize: 11, color: theme.sub, textAlign: 'center' }}>{VERSION_LABEL}</div>
       </div>

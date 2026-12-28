@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import QRCode from 'react-qr-code';
-import { fetchNewsDetails, fetchNewsTopics, type NewsDetails } from '../../client/src/api';
+import { fetchNewsDetails, fetchNewsTopics, fetchReadwise, type NewsDetails } from '../../client/src/api';
 import Picture from '../../client/src/components/Picture';
 import type { Synced } from '../../client/src/hooks/useSettings';
+import { FLIP_TIMES, SOURCE_NAMES, toggleSource } from '../../client/src/quotes';
 import { toggleTopic, topicLabel } from '../../client/src/topics';
-import type { CalendarDay, GalleryItem, NewsItem } from '../../client/src/types';
+import type { CalendarDay, GalleryItem, NewsItem, QuoteSettings, QuoteSource } from '../../client/src/types';
 import { Event } from './Cards';
 import { usePolled } from './data';
 import { isOver } from './model';
@@ -111,12 +112,46 @@ export function TopicsSheet({ synced, active, onClose }: { synced: Synced; activ
   );
 }
 
+const EVERY: Record<number, string> = { 30: '30 seconds', 60: 'Minute', 300: '5 minutes' };
+
+/** Also the user's own. Readwise is connected in the web app, where a token can be pasted. */
+export function QuotesSheet({ synced, active, onClose }: { synced: Synced; active: boolean; onClose: () => void }) {
+  const readwise = usePolled(fetchReadwise, ''), quotes = synced.settings?.quotes, mine = synced.settings?.myQuotes?.length ?? 0;
+  useRemote(onClose, active);
+  if (!quotes) {
+    return <main className="sheet"><div className="panel"><h1>Quotes</h1><p className="sub">{!synced.ready ? 'Loading…' : synced.settings ? 'Your server needs an update to show quotes.' : 'Couldn’t load your quote settings. Trying again…'}</p></div></main>;
+  }
+  const change = (part: Partial<QuoteSettings>) => synced.change({ quotes: { ...quotes, ...part } });
+  const row = (name: string, value: string, act: () => void, first = false) => (
+    <Button key={name} first={first} className="option" onClick={act}><span>{name}</span><span className="sub">{value}</span></Button>
+  );
+  const source = (id: QuoteSource) => row(SOURCE_NAMES[id], quotes.sources.includes(id) ? '✓' : '', () => change(toggleSource(quotes, id)));
+  const { connected, refused } = readwise.data ?? {};
+  return (
+    <main className="sheet"><div className="panel">
+      <h1>Quotes</h1>
+      <p className="sub">{synced.error || 'Shown in turn with the forecast. Shared with your phone and computer.'}</p>
+      <div className="options">
+        {row('Show quotes', quotes.on ? 'On' : 'Off', () => change({ on: !quotes.on }), true)}
+        {quotes.on && <>
+          {row('Flip every', EVERY[quotes.every] ?? '', () => change({ every: next(FLIP_TIMES.map(([s]) => s), quotes.every) }))}
+          {source('famous')}
+          {source('zenquotes')}
+          {connected && !refused && source('readwise')}
+          {mine > 0 && source('mine')}
+        </>}
+      </div>
+      {quotes.on && <p className="sub">{refused ? 'Your Readwise token no longer works. Replace it in the web app’s settings.' : 'Connect Readwise and add your own quotes in the web app’s settings.'}</p>}
+    </div></main>
+  );
+}
+
 const THEMES = { auto: 'By time of day', morning: 'Morning', day: 'Day', evening: 'Evening', night: 'Night' } as const;
 export type ThemeName = Exclude<keyof typeof THEMES, 'auto'>;
 
-export function SettingsSheet({ settings, themeNow, topics, gallery, email, active, onTopics, onChange, onPlace, onRemove, onClose }: {
+export function SettingsSheet({ settings, themeNow, topics, gallery, email, active, onTopics, quotes, onQuotes, onChange, onPlace, onRemove, onClose }: {
   settings: Settings; gallery: GalleryItem[]; email: string; active: boolean;
-  themeNow: ThemeName; topics: string[] | undefined; onTopics: () => void;
+  themeNow: ThemeName; topics: string[] | undefined; onTopics: () => void; quotes: QuoteSettings | undefined; onQuotes: () => void;
   onChange: (change: Partial<Settings>) => void; onPlace: () => void; onRemove: () => void; onClose: () => void;
 }) {
   const [asking, setAsking] = useState(false);
@@ -134,6 +169,7 @@ export function SettingsSheet({ settings, themeNow, topics, gallery, email, acti
   const rows: Array<[string, string, () => void]> = [
     ['Weather location', settings.place?.name ?? 'Not set', onPlace],
     ['News topics', topics?.map(topicLabel).join(', ') ?? '', onTopics],
+    ['Quotes', !quotes ? '' : !quotes.on ? 'Off' : quotes.sources.map((s) => SOURCE_NAMES[s]).join(', ') || 'No sources chosen', onQuotes],
     ['Size', settings.size === 'compact' ? 'Compact' : 'Standard', () => onChange({ size: next(['standard', 'compact'], settings.size) })],
     ['Temperature', `°${settings.units}`, () => onChange({ units: next(['F', 'C'], settings.units) })],
     ['Clock', settings.fmt === '12h' ? '12-hour' : '24-hour', () => onChange({ fmt: next(['12h', '24h'], settings.fmt) })],
@@ -145,7 +181,7 @@ export function SettingsSheet({ settings, themeNow, topics, gallery, email, acti
   return (
     <main className="sheet"><div className="panel">
       <h1>Settings</h1>
-      <div className="options">
+      <div className="options many">
         {rows.map(([name, value, act], i) => <Button key={name} first={!i} className="option" onClick={act}><span>{name}</span><span className="sub">{value}</span></Button>)}
       </div>
       <p className="sub">Day at a Glance for LG {__VERSION__}. After 30 minutes without the remote, the TV’s screensaver may start.</p>

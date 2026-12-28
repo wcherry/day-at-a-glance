@@ -1,4 +1,4 @@
-import type { Theme, CalendarMode, TaskColors } from '../types';
+import type { Theme, CalendarMode, TaskColors, SyncedSettings } from '../types';
 import ErrorBoundary from '../components/ErrorBoundary';
 import WeatherStrip from '../components/WeatherStrip';
 import CalendarWidget from '../components/CalendarWidget';
@@ -14,9 +14,10 @@ interface FixedLayoutProps {
   taskColors: TaskColors;
   newsTopics: string[] | undefined;
   newsReady: boolean;
+  settings: SyncedSettings | null;
 }
 
-export default function FixedLayout({ theme, units, fmt, calendarMode, taskColors, newsTopics, newsReady }: FixedLayoutProps) {
+export default function FixedLayout({ theme, units, fmt, calendarMode, taskColors, newsTopics, newsReady, settings }: FixedLayoutProps) {
   return (
     <div style={{
       display: 'grid',
@@ -29,7 +30,7 @@ export default function FixedLayout({ theme, units, fmt, calendarMode, taskColor
     }}>
       <div style={{ gridColumn: '1 / -1', gridRow: '1 / 2', minHeight: 0 }}>
         <ErrorBoundary name="Weather" theme={theme}>
-          <WeatherStrip theme={theme} units={units} fmt={fmt} flat />
+          <WeatherStrip theme={theme} units={units} fmt={fmt} settings={settings} flat />
         </ErrorBoundary>
       </div>
       <div style={{ gridColumn: '1 / 2', gridRow: '2 / 3', minHeight: 0 }}>
