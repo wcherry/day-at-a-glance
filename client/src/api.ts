@@ -1,4 +1,4 @@
-import type { Weather, CalendarDay, Task, Alarm, Notification, NewsItem, GalleryItem } from './types';
+import type { Weather, CalendarDay, Task, Alarm, Notification, NewsItem, GalleryItem, SyncedSettings } from './types';
 
 export type TokenStore = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
@@ -204,8 +204,19 @@ export const deleteTask = (id: string): Promise<void> =>
 
 export const fetchAlarms = (): Promise<Alarm[]> => fetch(`${base}/alarms`).then(r => readJson<Alarm[]>(r));
 export const fetchNotifications = (): Promise<Notification[]> => fetch(`${base}/notifications`).then(r => readJson<Notification[]>(r));
-export const fetchNews = (): Promise<NewsItem[]> =>
-  fetch(`${base}/news`).then(r => {
+export const fetchSettings = (): Promise<SyncedSettings> =>
+  fetchWithAuth(`${base}/settings`).then(r => readJson<SyncedSettings>(r));
+
+/** Changes the fields given, and leaves the rest as they are. */
+export const saveSettings = (part: Partial<SyncedSettings>): Promise<SyncedSettings> =>
+  fetchWithAuth(`${base}/settings`, { method: 'PATCH', body: JSON.stringify(part) }).then(r => readJson<SyncedSettings>(r));
+
+export interface NewsTopics { topics: string[]; max: number }
+export const fetchNewsTopics = (): Promise<NewsTopics> => fetch(`${base}/news/topics`).then(r => readJson<NewsTopics>(r));
+
+/** On these topics, or the server's default ones. */
+export const fetchNews = (topics?: string[]): Promise<NewsItem[]> =>
+  fetch(`${base}/news${topics ? `?${new URLSearchParams({ topics: topics.join(',') })}` : ''}`).then(r => {
     if (!r.ok) throw new Error(`News fetch failed: ${r.status}`);
     return r.json();
   });

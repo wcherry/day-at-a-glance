@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import Background from '../../client/src/components/Background';
 import { fetchCalendar, fetchGallery, fetchNews, fetchTasks, fetchWeather, updateTask } from '../../client/src/api';
+import { useSettings } from '../../client/src/hooks/useSettings';
 import type { CalendarDay, NewsItem, Task } from '../../client/src/types';
 import { themeForHour } from '../../client/src/utils';
 import type { Account } from './account';
@@ -10,12 +11,12 @@ import { useNow, usePolled } from './data';
 import { inOrder } from './model';
 import { useRemote } from './remote';
 import { forgetSettings, readSettings, saveSettings, type Settings } from './settings';
-import { DaySheet, PlaceSheet, SettingsSheet, StorySheet } from './Sheets';
+import { DaySheet, PlaceSheet, SettingsSheet, StorySheet, TopicsSheet } from './Sheets';
 
 const IDLE_MILLIS = 45_000;
 
 /** What can be on screen over the dashboard. Each is left by Back, to the one under it. */
-type Screen = { is: 'day'; day: CalendarDay; today: boolean } | { is: 'story'; item: NewsItem } | { is: 'settings' } | { is: 'place' };
+type Screen = { is: 'day'; day: CalendarDay; today: boolean } | { is: 'story'; item: NewsItem } | { is: 'settings' } | { is: 'place' } | { is: 'topics' };
 
 /** Screens underneath stay as they were left, out of reach. The one on top gives the focus back when it closes. */
 function Layer({ active, children }: { active: boolean; children: ReactNode }) {
@@ -50,7 +51,9 @@ export function Dashboard({ account, onRemove }: { account: Account; onRemove: (
 
   const calendar = usePolled(fetchCalendar, today);
   const tasks = usePolled(() => fetchTasks().then(inOrder), today);
-  const news = usePolled(fetchNews, '');
+  const synced = useSettings(), topics = synced.settings?.newsTopics;
+  // Once the user's topics are known, or can't be, when the server's own will do.
+  const news = usePolled(synced.ready ? () => fetchNews(topics) : null, `${synced.ready} ${topics?.join(',') ?? ''}`);
   const gallery = usePolled(fetchGallery, '');
   const weather = usePolled(place && (() => fetchWeather(place.lat, place.lon)), place ? `${place.lat},${place.lon}` : '');
 
@@ -79,8 +82,9 @@ export function Dashboard({ account, onRemove }: { account: Account; onRemove: (
       case 'day': return <DaySheet day={screen.day} today={screen.today} settings={settings} now={now} active={active} onClose={back} />;
       case 'story': return <StorySheet item={screen.item} active={active} onClose={back} />;
       case 'place': return <PlaceSheet server={account.server} active={active} onDone={(p) => { change({ place: p }); back(); }} onClose={back} />;
+      case 'topics': return <TopicsSheet synced={synced} active={active} onClose={back} />;
       case 'settings': return (
-        <SettingsSheet settings={settings} gallery={gallery.data ?? []} email={account.email} active={active} onChange={change}
+        <SettingsSheet settings={settings} gallery={gallery.data ?? []} email={account.email} active={active} topics={topics} onTopics={() => open({ is: 'topics' })} onChange={change}
           onPlace={() => open({ is: 'place' })} onRemove={() => { forgetSettings(); onRemove(); }} onClose={back} />
       );
     }

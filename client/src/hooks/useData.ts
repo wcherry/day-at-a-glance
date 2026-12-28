@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react';
 import {
   fetchWeather, fetchCalendar, fetchAlarms,
-  fetchNotifications, fetchNews, fetchGallery,
+  fetchNotifications, fetchNews, fetchNewsTopics, fetchGallery,
   fetchTasks, createTask, updateTask, deleteTask,
+  type NewsTopics,
 } from '../api';
 import type { Weather, CalendarDay, Task, Alarm, Notification, NewsItem, GalleryItem } from '../types';
 
@@ -109,7 +110,21 @@ export function useNotifications() {
   return data;
 }
 
-export function useNews() {
+/** The topics there are. Null until loaded. */
+export function useNewsTopics() {
+  const [data, setData] = useState<NewsTopics | null>(null);
+  useEffect(() => {
+    const load = () => fetchNewsTopics().then(setData).catch(logFailure('news topics'));
+    load();
+    const id = setInterval(load, REFRESH_INTERVAL);
+    return () => clearInterval(id);
+  }, []);
+  return data;
+}
+
+/** Waits while `ready` is false, for the user's topics to be known. */
+export function useNews(topics: string[] | undefined, ready: boolean) {
+  const key = topics?.join(',');
   const [data, setData] = useState<NewsItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
@@ -118,10 +133,13 @@ export function useNews() {
   useEffect(() => {
     setLoading(true);
     setError(false);
-    fetchNews()
-      .then(d => { setData(d); setLoading(false); })
-      .catch(() => { setError(true); setLoading(false); });
-  }, [tick]);
+    if (!ready) return;
+    let live = true;
+    fetchNews(key?.split(','))
+      .then(d => { if (live) { setData(d); setLoading(false); } })
+      .catch(() => { if (live) { setError(true); setLoading(false); } });
+    return () => { live = false; };
+  }, [tick, key, ready]);
 
   useEffect(() => {
     const id = setInterval(() => setTick(t => t + 1), REFRESH_INTERVAL);

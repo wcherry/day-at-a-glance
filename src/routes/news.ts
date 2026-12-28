@@ -1,9 +1,10 @@
 import { Router } from "express";
+import { DEFAULT_NEWS_TOPICS, MAX_NEWS_TOPICS, NEWS_TOPICS, isTopicChoice } from "../data/newsTopics";
+import { newsFor } from "../lib/newsFeed";
 
 const router = Router();
 const NEWS_API_KEY = process.env.NEWS_API_KEY || "";
-// const topics = ["finance", "gadgets"]; // "health", "personal finance", "physics", "politics", "science", "space", "world"];
-const topics = ["personal finance"];
+const MAX_STORIES = 20;
 
 function relativeTime(published_at: string): string {
   const diffMs = Date.now() - new Date(published_at).getTime();
@@ -14,52 +15,35 @@ function relativeTime(published_at: string): string {
   return `${Math.floor(hours / 24)}d`;
 }
 
-router.get("/", async (_req, res) => {
+// What there is to choose from.
+router.get("/topics", (_req, res) => {
+  res.json({ topics: NEWS_TOPICS, max: MAX_NEWS_TOPICS });
+});
+
+// ?topics=science,space. Without it, the default.
+router.get("/", async (req, res) => {
+  const topics = req.query.topics === undefined ? DEFAULT_NEWS_TOPICS : String(req.query.topics).split(",");
+  if (!isTopicChoice(topics)) {
+    return res.status(400).json({ error: `topics must be 1 to ${MAX_NEWS_TOPICS} of those listed by /api/news/topics` });
+  }
   if (!NEWS_API_KEY) {
     return res.status(503).json({ error: "NEWS_API_KEY not configured" });
   }
 
-  const url = new URL("https://api.freenewsapi.io/v1/news");
-  url.searchParams.set("language", "en");
-  url.searchParams.set("country", "us");
-  url.searchParams.append("topic", topics.join(","));
-
   try {
-    const response = await fetch(url.toString(), { headers: { "x-api-key": NEWS_API_KEY } });
-
-    if (!response.ok) {
-      const body = await response.text().catch(() => "(unreadable)");
-      console.error("[news] FreeNewsAPI non-ok response", {
-        status: response.status,
-        statusText: response.statusText,
-        url: url.toString(),
-        responseBody: body,
-      });
-      return res.status(502).json({ error: `FreeNewsAPI returned ${response.status}` });
-    }
-
-    const json = (await response.json()) as any;
-    const articles: any[] = json.data || [];
-
-    const items = articles.slice(0, 20).map((article: any, i: number) => ({
+    const stories = await newsFor(topics, NEWS_API_KEY, MAX_STORIES);
+    res.json(stories.map(({ topic, article }, i) => ({
       id: i + 1,
       src: article.publisher || "Unknown",
       time: relativeTime(article.published_at),
-      category: article.topics?.[0] || "News",
+      category: topic,
       title: article.title,
       published_at: article.published_at,
       url: article.original_url,
       uuid: article.uuid || "",
-    }));
-
-    res.json(items);
-  } catch (err) {
-    console.error("[news] FreeNewsAPI fetch failed", {
-      url: url.toString(),
-      topics,
-      message: err instanceof Error ? err.message : String(err),
-      stack: err instanceof Error ? err.stack : undefined,
-    });
+    })));
+  } catch {
+    // newsFor has logged why.
     res.status(502).json({ error: "Failed to reach news service" });
   }
 });

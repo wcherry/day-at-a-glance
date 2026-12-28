@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import type { Theme, GalleryItem, TempUnit, TimeFormat, ThemeOverride, CalendarMode } from '../types';
+import type { Synced } from '../hooks/useSettings';
+import TopicPicker from './TopicPicker';
 import { VERSION_LABEL } from '../version';
 
 interface Tweaks {
@@ -22,9 +24,10 @@ interface TweaksPanelProps {
   onTweakChange: <K extends keyof Tweaks>(key: K, value: Tweaks[K]) => void;
   gallery: GalleryItem[];
   theme: Theme;
+  synced: Synced;
 }
 
-export default function TweaksPanel({ tweaks, onTweakChange, gallery, theme }: TweaksPanelProps) {
+export default function TweaksPanel({ tweaks, onTweakChange, gallery, theme, synced }: TweaksPanelProps) {
   const [open, setOpen] = useState(false);
 
   const row = (label: string, children: React.ReactNode) => (
@@ -185,6 +188,11 @@ export default function TweaksPanel({ tweaks, onTweakChange, gallery, theme }: T
             style={{ width: 36, height: 28, border: 'none', borderRadius: 6, cursor: 'pointer' }}
           />
         ))}
+
+        <div style={{ margin: '12px 0 4px', fontSize: 10, letterSpacing: 1.2, textTransform: 'uppercase', fontWeight: 700, color: theme.sub }}>
+          News Topics
+        </div>
+        <TopicPicker synced={synced} theme={theme} />
 
         <div style={{ marginTop: 16, fontSize: 11, color: theme.sub, textAlign: 'center' }}>{VERSION_LABEL}</div>
       </div>
