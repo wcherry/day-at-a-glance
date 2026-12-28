@@ -13,6 +13,8 @@ export interface Article {
   published_at: string;
   original_url?: string;
 }
+/** What /v1/details gives for one story; passed on as it is. */
+export interface Details { thumbnail?: string | null; [field: string]: unknown }
 export interface Story { topic: string; article: Article }
 
 interface Entry { articles: Article[] | null; at: number; pending: Promise<Article[]> | null }
@@ -32,19 +34,49 @@ async function retryAfter(res: globalThis.Response): Promise<number> {
   return ms > 0 ? Math.min(ms, 2000) : 1000;
 }
 
-async function fetchTopic(topic: string, apiKey: string, tries = TRIES): Promise<Article[]> {
+async function ask<T>(path: string, apiKey: string, tries = TRIES): Promise<T | undefined> {
   await turn();
-  const params = new URLSearchParams({ language: "en", country: "us", topic });
-  const res = await fetch(`https://api.freenewsapi.io/v1/news?${params}`, {
+  const res = await fetch(`https://api.freenewsapi.io/v1/${path}`, {
     headers: { "x-api-key": apiKey }, signal: AbortSignal.timeout(TIMEOUT_MS),
   });
   // Close to the limit it can refuse even spaced requests, so hold everyone back and ask again.
   if (res.status === 429 && tries > 1) {
     nextSlot = Math.max(nextSlot, Date.now() + await retryAfter(res));
-    return fetchTopic(topic, apiKey, tries - 1);
+    return ask(path, apiKey, tries - 1);
   }
   if (!res.ok) throw new Error(`FreeNewsAPI returned ${res.status}: ${await res.text().catch(() => "(unreadable)")}`);
-  return ((await res.json()) as { data?: Article[] }).data ?? [];
+  return ((await res.json()) as { data?: T }).data;
+}
+
+const fetchTopic = async (topic: string, apiKey: string): Promise<Article[]> =>
+  await ask<Article[]>(`news?${new URLSearchParams({ language: "en", country: "us", topic })}`, apiKey) ?? [];
+
+// Every card needs its story's details for the picture, so each is asked for once and kept.
+const MAX_DETAILS = 1000;
+const details = new Map<string, Details>();
+const asking = new Map<string, Promise<Details>>();
+
+export function detailsOf(uuid: string, apiKey: string): Promise<Details> {
+  const kept = details.get(uuid);
+  if (kept) return Promise.resolve(kept);
+  let pending = asking.get(uuid);
+  if (!pending) {
+    pending = ask<Details>(`details?${new URLSearchParams({ uuid })}`, apiKey).then(found => {
+      if (!found) throw new Error("FreeNewsAPI returned no details");
+      details.set(uuid, found);
+      // The oldest goes first: a Map keeps the order things were added in.
+      if (details.size > MAX_DETAILS) details.delete(details.keys().next().value!);
+      return found;
+    }).finally(() => asking.delete(uuid));
+    asking.set(uuid, pending);
+  }
+  return pending;
+}
+
+/** A story's picture, null if it has none, or undefined if its details have not been asked for. */
+export function knownThumbnail(uuid: string | undefined): string | null | undefined {
+  const kept = uuid ? details.get(uuid) : undefined;
+  return kept && (kept.thumbnail || null);
 }
 
 /** A topic's stories, at most FRESH_MS old unless the service is failing, when the last ones stand in. */

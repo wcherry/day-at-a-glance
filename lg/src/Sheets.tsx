@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import QRCode from 'react-qr-code';
 import { fetchNewsDetails, fetchNewsTopics, type NewsDetails } from '../../client/src/api';
+import Picture from '../../client/src/components/Picture';
 import type { Synced } from '../../client/src/hooks/useSettings';
 import { toggleTopic, topicLabel } from '../../client/src/topics';
 import type { CalendarDay, GalleryItem, NewsItem } from '../../client/src/types';
@@ -49,6 +50,7 @@ export function StorySheet({ item, active, onClose }: { item: NewsItem; active: 
   return (
     <Reader title={item.title} sub={`${item.src} · ${item.time}`} active={active} onClose={onClose}
       aside={url && <div className="link"><div className="qr"><QRCode value={url} size={220} /></div><span className="sub">Read it on your phone</span></div>}>
+      <Picture src={read?.thumbnail ?? item.thumbnail} className="photo" />
       {details === 'loading' ? <p className="sub">Loading…</p> : <p>{read?.body ?? read?.incipit ?? 'No preview available.'}</p>}
     </Reader>
   );

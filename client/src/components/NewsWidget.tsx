@@ -1,5 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useNews } from '../hooks/useData';
+import { useThumbnails } from '../hooks/useThumbnails';
+import Picture from './Picture';
 import { fetchNewsDetails } from '../api';
 import type { Theme, NewsItem } from '../types';
 
@@ -75,15 +77,8 @@ function NewsModal({ item, theme, onClose }: { item: NewsItem; theme: Theme; onC
         >✕</button>
 
         {/* Thumbnail */}
-        {details?.thumbnail && (
-          <div style={{ flexShrink: 0, width: '100%', height: 200, overflow: 'hidden' }}>
-            <img
-              src={details.thumbnail}
-              alt=""
-              style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
-            />
-          </div>
-        )}
+        <Picture src={details?.thumbnail ?? item.thumbnail}
+          style={{ flexShrink: 0, width: '100%', height: 260, objectFit: 'cover', display: 'block' }} />
 
         {/* Fixed header */}
         <div style={{ flexShrink: 0, padding: '20px 28px 0' }}>
@@ -153,8 +148,11 @@ function NewsRow({ item, theme, onClick }: { item: NewsItem; theme: Theme; onCli
       style={{
         background: theme.chip, borderRadius: 10, padding: '10px 12px',
         borderLeft: `3px solid ${theme.accent}`, marginBottom: 8, cursor: 'pointer',
+        display: 'flex', gap: 12, alignItems: 'center',
       }}
     >
+      <Picture src={item.thumbnail} style={{ flexShrink: 0, width: 96, height: 60, objectFit: 'cover', borderRadius: 8 }} />
+      <div style={{ flex: 1, minWidth: 0 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
         <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
           <span style={{
@@ -173,12 +171,14 @@ function NewsRow({ item, theme, onClick }: { item: NewsItem; theme: Theme; onCli
       } as React.CSSProperties}>
         {item.title}
       </div>
+      </div>
     </div>
   );
 }
 
 export default function NewsWidget({ theme, topics, ready, flat = false }: NewsWidgetProps) {
-  const { data: news, loading, error, refresh } = useNews(topics, ready);
+  const { data, loading, error, refresh } = useNews(topics, ready);
+  const news = useThumbnails(data) ?? data;
   const [selected, setSelected] = useState<NewsItem | null>(null);
 
   const scrollEl   = useRef<HTMLDivElement>(null);
