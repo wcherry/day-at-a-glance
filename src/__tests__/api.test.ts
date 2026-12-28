@@ -50,35 +50,83 @@ describe("GET /api/health", () => {
 // ─── Weather ──────────────────────────────────────────────────────────────────
 
 describe("GET /api/weather", () => {
-  it("returns top-level weather fields", async () => {
-    const res = await request(app).get("/api/weather");
+  const POINT = { lat: "40.7", lon: "-74" };
+  const getWeather = (query: object = POINT) => request(app).get("/api/weather").query({ tz: NEW_YORK, ...query });
+
+  const hour = (i: number) => ({
+    startTime: new Date(Date.parse("2026-05-13T02:00:00Z") + i * 3_600_000).toISOString(),
+    temperature: 60 + i, windSpeed: "5 mph", shortForecast: "Partly Cloudy",
+    relativeHumidity: { value: 55 }, probabilityOfPrecipitation: { value: null },
+  });
+  const halfDay = (day: number, isDaytime: boolean) => ({
+    name: isDaytime ? "Day" : "Night", isDaytime, temperature: isDaytime ? 75 : 50, shortForecast: "Sunny",
+    startTime: `2026-05-${day}T${isDaytime ? "10" : "22"}:00:00Z`,
+  });
+
+  function mockNoaa(status = 200) {
+    fetchSpy.mockImplementation(async (url: string) => {
+      const properties = url.endsWith("/hourly") ? { periods: Array.from({ length: 30 }, (_, i) => hour(i)) }
+        : url.endsWith("/forecast") ? { periods: [13, 14, 15, 16].flatMap(d => [halfDay(d, true), halfDay(d, false)]) }
+        : {
+          forecast: "https://api.weather.gov/forecast", forecastHourly: "https://api.weather.gov/hourly",
+          relativeLocation: { properties: { city: "Hoboken", state: "NJ" } },
+        };
+      return new Response(JSON.stringify({ properties }), { status });
+    });
+  }
+
+  it("returns the forecast for the place asked about", async () => {
+    mockNoaa();
+    const res = await getWeather();
+    expect(fetchSpy.mock.calls[0][0]).toBe("https://api.weather.gov/points/40.7,-74");
     expect(res.status).toBe(200);
-    expect(res.body.nowF).toBe(72);
-    expect(res.body.highF).toBe(78);
-    expect(res.body.lowF).toBe(61);
-    expect(res.body.condition).toBe("sunny");
-    expect(res.body.location).toBe("Brooklyn, NY");
-  });
-
-  it("returns 16 hourly entries", async () => {
-    const res = await request(app).get("/api/weather");
-    expect(Array.isArray(res.body.hourly)).toBe(true);
+    expect(res.body).toMatchObject({ nowF: 60, highF: 83, lowF: 60, condition: "partly", location: "Hoboken, NJ", wind: 5 });
     expect(res.body.hourly).toHaveLength(16);
-  });
-
-  it("first hourly entry has correct shape", async () => {
-    const res = await request(app).get("/api/weather");
-    const first = res.body.hourly[0];
-    expect(first.h).toBe(7);
-    expect(first.f).toBe(62);
-    expect(first.cond).toBe("clear");
-    expect(first.pop).toBe(0);
-  });
-
-  it("returns 3 three-day forecast entries", async () => {
-    const res = await request(app).get("/api/weather");
-    expect(Array.isArray(res.body.threeDay)).toBe(true);
+    expect(res.body.hourly[0]).toEqual({ h: 22, f: 60, cond: "partly", pop: 0 });
     expect(res.body.threeDay).toHaveLength(3);
+    expect(res.body.threeDay[0]).toEqual({ day: "Wed", highF: 75, lowF: 50, cond: "sunny" });
+  });
+
+  it.each([{}, { lat: "40.7" }, { lat: "x", lon: "-74" }, { lat: "91", lon: "0" }])("answers 400 without a usable place: %j", async place => {
+    const res = await getWeather(place);
+    expect(res.status).toBe(400);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it.each([[404, 404], [500, 502]])("makes up no weather when NOAA answers %i, and answers %i", async (upstream, status) => {
+    jest.spyOn(console, "error").mockImplementation(() => {});
+    mockNoaa(upstream);
+    const res = await getWeather();
+    expect(res.status).toBe(status);
+    expect(res.body).toEqual({ error: expect.any(String) });
+  });
+
+  it("answers 502 when NOAA can't be reached", async () => {
+    jest.spyOn(console, "error").mockImplementation(() => {});
+    const res = await getWeather();
+    expect(res.status).toBe(502);
+    expect(res.body.nowF).toBeUndefined();
+  });
+});
+
+// ─── Signing in ───────────────────────────────────────────────────────────────
+
+describe("POST /api/auth/login", () => {
+  const signIn = (body: object) => request(app).post("/api/auth/login").send(body);
+
+  it("says when the account needs a two-factor code", async () => {
+    mockUpstream({ requiresTwoFactor: true });
+    const res = await signIn({ email: "a@example.com", password: "p" });
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ requiresTwoFactor: true });
+  });
+
+  it("sends the code on, and returns the session", async () => {
+    mockUpstream({ accessToken: "t", refreshToken: "r" });
+    const body = { email: "a@example.com", password: "p", totpCode: "123456" };
+    const res = await signIn(body);
+    expect(JSON.parse(upstreamCall().init.body as string)).toEqual(body);
+    expect(res.body).toMatchObject({ token: "t", refresh_token: "r" });
   });
 });
 
@@ -325,39 +373,6 @@ describe("DELETE /api/tasks/:id", () => {
     mockUpstream({ error: "forbidden" }, 403);
     const res = await request(app).delete("/api/tasks/t1");
     expect(res.status).toBe(403);
-  });
-});
-
-// ─── Alarms ───────────────────────────────────────────────────────────────────
-
-describe("GET /api/alarms", () => {
-  it("returns 2 alarms", async () => {
-    const res = await request(app).get("/api/alarms");
-    expect(res.status).toBe(200);
-    expect(res.body).toHaveLength(2);
-  });
-
-  it("first alarm is Wake up at 06:30", async () => {
-    const res = await request(app).get("/api/alarms");
-    expect(res.body[0].time).toBe("06:30");
-    expect(res.body[0].label).toBe("Wake up");
-    expect(res.body[0].enabled).toBe(true);
-  });
-});
-
-// ─── Notifications ────────────────────────────────────────────────────────────
-
-describe("GET /api/notifications", () => {
-  it("returns 5 notifications", async () => {
-    const res = await request(app).get("/api/notifications");
-    expect(res.status).toBe(200);
-    expect(res.body).toHaveLength(5);
-  });
-
-  it("first notification is from Slack", async () => {
-    const res = await request(app).get("/api/notifications");
-    expect(res.body[0].src).toBe("Slack");
-    expect(res.body[0].time).toBe("12m");
   });
 });
 

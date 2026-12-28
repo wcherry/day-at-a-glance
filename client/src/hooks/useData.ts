@@ -1,113 +1,77 @@
 import { useState, useEffect } from 'react';
 import {
-  fetchWeather, fetchCalendar, fetchAlarms,
-  fetchNotifications, fetchNews, fetchNewsTopics, fetchGallery,
+  Explained, fetchWeather, fetchCalendar, fetchNews, fetchNewsTopics, fetchGallery,
   fetchTasks, createTask, updateTask, deleteTask,
   type NewsTopics,
 } from '../api';
-import type { Weather, CalendarDay, Task, Alarm, Notification, NewsItem, GalleryItem } from '../types';
+import type { NewsItem, GalleryItem } from '../types';
+import { useNow, usePolled } from './usePolled';
 
 const REFRESH_INTERVAL = 10 * 60 * 1000;
 
 // Keep showing the last good data when a background refresh fails.
 const logFailure = (what: string) => (err: unknown) => console.error(`Failed to load ${what}`, err);
 
-export function useWeather() {
-  const [data, setData] = useState<Weather | null>(null);
+// Kept for when the browser can't tell again.
+let lastPlace: { lat: number; lon: number } | null = null;
 
-  useEffect(() => {
-    const load = () => {
-      if (!navigator.geolocation) {
-        fetchWeather().then(setData).catch(logFailure('weather'));
-        return;
-      }
-      navigator.geolocation.getCurrentPosition(
-        ({ coords }) => fetchWeather(coords.latitude, coords.longitude).then(setData).catch(logFailure('weather')),
-        () => fetchWeather().then(setData).catch(logFailure('weather')),
-        { timeout: 8000 },
-      );
+function whereAmI(): Promise<{ lat: number; lon: number }> {
+  return new Promise((resolve, reject) => {
+    const unknown = (denied: boolean) => {
+      if (lastPlace) resolve(lastPlace);
+      else reject(new Explained(denied
+        ? 'Weather needs to know where you are. Allow this site to use your location in your browser.'
+        : 'Your browser couldn’t tell where you are. Trying again shortly.'));
     };
-    load();
-    const id = setInterval(load, REFRESH_INTERVAL);
-    return () => clearInterval(id);
-  }, []);
-
-  return data;
+    if (!navigator.geolocation) { unknown(false); return; }
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => resolve(lastPlace = { lat: coords.latitude, lon: coords.longitude }),
+      e => unknown(e.code === e.PERMISSION_DENIED),
+      { timeout: 8000 },
+    );
+  });
 }
 
-export function useCalendar() {
-  const [data, setData] = useState<CalendarDay[]>([]);
-  useEffect(() => {
-    const load = () => fetchCalendar().then(setData).catch(logFailure('calendar'));
-    load();
-    const id = setInterval(load, REFRESH_INTERVAL);
-    return () => clearInterval(id);
-  }, []);
-  return data;
-}
+export const useWeather = () => usePolled(() => whereAmI().then(({ lat, lon }) => fetchWeather(lat, lon)), '');
+
+// Both are about days, so they are loaded again when a new one starts.
+export const useCalendar = () => usePolled(fetchCalendar, useNow().toDateString());
 
 export function useTasks() {
-  const [tasks, setTasks] = useState<Task[]>([]);
-  useEffect(() => {
-    const load = () => fetchTasks().then(setTasks).catch(logFailure('tasks'));
-    load();
-    const id = setInterval(load, REFRESH_INTERVAL);
-    return () => clearInterval(id);
-  }, []);
+  const loaded = usePolled(() => fetchTasks(), useNow().toDateString());
+  const { data, set, reload } = loaded;
 
   const toggle = async (id: string, done: boolean) => {
-    setTasks(prev => prev.map(t => t.id === id ? { ...t, done } : t));
+    const mark = (value: boolean) => set(all => all.map(t => t.id === id ? { ...t, done: value } : t));
+    mark(done);
     try {
       await updateTask(id, { done });
     } catch (err) {
       console.error('Failed to update task', err);
-      setTasks(prev => prev.map(t => t.id === id ? { ...t, done: !done } : t));
+      mark(!done);
     }
   };
 
   const add = async (title: string) => {
     const task = await createTask(title);
-    setTasks(prev => [...prev, task]);
+    if (data === null) reload();
+    else set(all => [...all, task]);
   };
 
   const remove = async (id: string) => {
-    const index = tasks.findIndex(t => t.id === id);
-    const removed = tasks[index];
-    setTasks(prev => prev.filter(t => t.id !== id));
+    const index = data?.findIndex(t => t.id === id) ?? -1;
+    const removed = data?.[index];
+    set(all => all.filter(t => t.id !== id));
     try {
       await deleteTask(id);
     } catch (err) {
       console.error('Failed to delete task', err);
       if (!removed) return;
-      setTasks(prev => prev.some(t => t.id === id)
-        ? prev
-        : [...prev.slice(0, index), removed, ...prev.slice(index)]);
+      set(all => all.some(t => t.id === id) ? all : [...all.slice(0, index), removed, ...all.slice(index)]);
     }
   };
 
-  return { tasks, toggle, add, remove };
-}
-
-export function useAlarms() {
-  const [data, setData] = useState<Alarm[]>([]);
-  useEffect(() => {
-    const load = () => fetchAlarms().then(setData).catch(logFailure('alarms'));
-    load();
-    const id = setInterval(load, REFRESH_INTERVAL);
-    return () => clearInterval(id);
-  }, []);
-  return data;
-}
-
-export function useNotifications() {
-  const [data, setData] = useState<Notification[]>([]);
-  useEffect(() => {
-    const load = () => fetchNotifications().then(setData).catch(logFailure('notifications'));
-    load();
-    const id = setInterval(load, REFRESH_INTERVAL);
-    return () => clearInterval(id);
-  }, []);
-  return data;
+  return { loaded, toggle, add, remove };
 }
 
 /** The topics there are. Null until loaded. */

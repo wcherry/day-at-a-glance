@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useTasks } from '../hooks/useData';
+import { Stale, Waiting } from './LoadState';
 import type { Theme, Task, TaskColors } from '../types';
 
 interface TasksWidgetProps {
@@ -58,7 +59,8 @@ function TaskRow({ task, theme, taskColors, onToggle, onDelete }: {
 }
 
 export default function TasksWidget({ theme, taskColors, flat = false }: TasksWidgetProps) {
-  const { tasks, toggle, add, remove } = useTasks();
+  const { loaded, toggle, add, remove } = useTasks();
+  const tasks = loaded.data ?? [];
   const [newTitle, setNewTitle] = useState('');
 
   const glassBg = flat
@@ -95,7 +97,7 @@ export default function TasksWidget({ theme, taskColors, flat = false }: TasksWi
     }}>
       <div style={{ marginBottom: 12 }}>
         <div style={{ fontSize: 10, letterSpacing: 1.4, textTransform: 'uppercase', fontWeight: 700, color: theme.sub }}>Tasks</div>
-        <div style={{ display: 'flex', gap: 10, marginTop: 4 }}>
+        {loaded.data && <div style={{ display: 'flex', gap: 10, marginTop: 4 }}>
           <span style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11 }}>
             <PrioDot color={taskColors.overdue} />{overdueCount}
           </span>
@@ -105,9 +107,10 @@ export default function TasksWidget({ theme, taskColors, flat = false }: TasksWi
           <span style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11 }}>
             <PrioDot color={taskColors.normal} />{normalCount}
           </span>
-        </div>
+          <Stale of={loaded} what="your tasks" theme={theme} />
+        </div>}
       </div>
-      <div style={{ flex: 1, overflowY: 'auto', minHeight: 0 }}>
+      {!loaded.data ? <Waiting of={loaded} what="your tasks" theme={theme} /> : <div style={{ flex: 1, overflowY: 'auto', minHeight: 0 }}>
         {tasks.map(task => (
           <TaskRow
             key={task.id}
@@ -118,7 +121,7 @@ export default function TasksWidget({ theme, taskColors, flat = false }: TasksWi
             onDelete={() => remove(task.id)}
           />
         ))}
-      </div>
+      </div>}
       <div style={{ display: 'flex', gap: 6, marginTop: 10 }}>
         <input
           value={newTitle}

@@ -26,6 +26,8 @@ router.post("/login", asyncHandler(async (req: Request, res: Response) => {
   });
   if (!upstream.ok) { res.status(upstream.status).json(await safeErrorJson(upstream)); return; }
   const data = await upstream.json() as Record<string, unknown>;
+  // The client asks for the code and sends it along with the password, as totpCode.
+  if (data.requiresTwoFactor) { res.json({ requiresTwoFactor: true }); return; }
   res.json(extractTokens(data));
 }));
 

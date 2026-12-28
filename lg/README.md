@@ -42,4 +42,3 @@ here within a minute. Readwise is connected, and own quotes are added, in the we
 - TVs have no geolocation, so the city for the weather is set in Settings. US cities only, as the forecast is.
 - LG's screensaver starts after about 30 minutes without the remote, the longest it allows an app like this.
 - Developer Mode expires after 1,000 hours unless it is extended on the TV, and LG then removes the app.
-- Alarms and notifications are left out: the server only has sample data for them.

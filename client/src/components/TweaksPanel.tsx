@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import type { Theme, GalleryItem, TempUnit, TimeFormat, ThemeOverride, CalendarMode } from '../types';
 import type { Synced } from '../hooks/useSettings';
 import QuoteSettings from './QuoteSettings';
@@ -26,11 +25,11 @@ interface TweaksPanelProps {
   gallery: GalleryItem[];
   theme: Theme;
   synced: Synced;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
 }
 
-export default function TweaksPanel({ tweaks, onTweakChange, gallery, theme, synced }: TweaksPanelProps) {
-  const [open, setOpen] = useState(false);
-
+export default function TweaksPanel({ tweaks, onTweakChange, gallery, theme, synced, open, onOpenChange }: TweaksPanelProps) {
   const row = (label: string, children: React.ReactNode) => (
     <div style={{
       display: 'flex', justifyContent: 'space-between', alignItems: 'center',
@@ -58,7 +57,7 @@ export default function TweaksPanel({ tweaks, onTweakChange, gallery, theme, syn
   return (
     <>
       <div
-        onClick={() => setOpen(o => !o)}
+        onClick={() => onOpenChange(!open)}
         style={{
           position: 'fixed', right: open ? 300 : 0, top: '50%', transform: 'translateY(-50%)',
           zIndex: 100, background: theme.glassBg, border: `1px solid ${theme.glassBorder}`,

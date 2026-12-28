@@ -22,12 +22,6 @@ export interface Task {
   id: string; title: string; due: string;
   priority: 'overdue' | 'important' | 'normal'; done: boolean;
 }
-export interface Alarm {
-  id: number; time: string; label: string; enabled: boolean;
-}
-export interface Notification {
-  id: number; src: string; title: string; time: string;
-}
 export interface NewsItem {
   id: number; src: string; time: string; category: string; title: string;
   published_at: string; url: string; uuid: string;
