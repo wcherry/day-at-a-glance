@@ -101,6 +101,7 @@ export default function App() {
           taskColors={taskColors}
           newsTopics={synced.settings?.newsTopics}
           newsReady={synced.ready}
+          settings={synced.settings}
         />
       </div>
       <TweaksPanel tweaks={tweaks} onTweakChange={setTweak} gallery={gallery} theme={theme} synced={synced} />

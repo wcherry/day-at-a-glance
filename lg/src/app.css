@@ -39,13 +39,22 @@ main { width: 1920px; height: 1080px; padding: 54px 96px; }
 .card { background: var(--card); border-radius: 28px; padding: 24px 28px; min-width: 0; overflow: hidden; }
 .clock { grid-column: 1 / 5; display: flex; flex-direction: column; justify-content: center; }
 .weather { grid-column: 5 / 13; display: flex; align-items: stretch; gap: 32px; }
+.weather.split { gap: 20px; min-width: 0; }
+.split > .card { flex: none; display: flex; }
+.turning { flex: 1; min-width: 0; }
+.side { width: 100%; height: 100%; display: flex; align-items: stretch; gap: 24px; }
+.side.quoting { flex-direction: column; gap: 10px; }
+.quote { flex: 1; min-height: 0; overflow: hidden; display: flex; align-items: center; font: 72px/1.1 "Instrument Serif", serif; }
+.quote > div { flex: 1; min-width: 0; text-wrap: balance; overflow-wrap: anywhere; }
+.by { display: flex; justify-content: space-between; gap: 28px; font-size: 24px; white-space: nowrap; }
+.who { overflow: hidden; text-overflow: ellipsis; }
 .calendar { grid-column: 1 / 9; display: grid; grid-template-columns: 1.9fr repeat(4, 1fr); gap: 10px; padding: 14px; }
 .tasks { grid-column: 9 / 13; display: flex; flex-direction: column; gap: 14px; }
 .news { grid-column: 1 / 13; }
 .waiting { flex: 1; grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; gap: 28px; color: var(--sub); height: 100%; font-size: 28px; }
 
 /* One highlight everywhere. Drawn inside, so nothing clips it. */
-.day:focus, .task:focus, .story:focus, .option:focus { box-shadow: inset 0 0 0 5px var(--accent); }
+.day:focus, .task:focus, .story:focus, .option:focus, .side:focus { box-shadow: inset 0 0 0 5px var(--accent); }
 .stage .pill:focus { background: var(--accent); color: #fff; }
 
 .time { font: 168px/0.86 "Instrument Serif", serif; letter-spacing: -4px; white-space: nowrap; }
@@ -116,6 +125,9 @@ section.news:not(.card) { display: flex; gap: 20px; overflow: hidden; }
 .link .qr { padding: 20px; margin-bottom: 12px; }
 .options { display: flex; flex-direction: column; gap: 4px; margin: 0 -24px; }
 .option { display: flex; justify-content: space-between; gap: 32px; padding: 10px 24px; border-radius: 18px; }
+/* Enough of them to fill the screen. */
+.options.many { gap: 0; }
+.options.many .option { padding-block: 6px; }
 .options.scrolls { min-height: 0; overflow: hidden; }
 .options.scrolls .option { flex-shrink: 0; }
 .panel .pill { background: #8884; }

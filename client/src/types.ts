@@ -34,9 +34,16 @@ export interface NewsItem {
   /** Null if it has none; absent if the server doesn't know yet. */
   thumbnail?: string | null;
 }
+export type QuoteSource = 'famous' | 'zenquotes' | 'readwise' | 'mine';
+export interface Quote { text: string; author: string; work: string; source: QuoteSource }
+export interface QuoteSettings { on: boolean; /** Seconds between flips. */ every: number; sources: QuoteSource[] }
+export interface MyQuote { text: string; author: string }
 /** Follows the user to every device. The fields are checked by src/routes/settings.ts. */
 export interface SyncedSettings {
   newsTopics: string[];
+  /** These two are absent from a server older than them. */
+  quotes?: QuoteSettings;
+  myQuotes?: MyQuote[];
 }
 export interface GalleryItem {
   id: string; label: string; css: string; tint: string;

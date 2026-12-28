@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import Background from '../../client/src/components/Background';
 import { fetchCalendar, fetchGallery, fetchNews, fetchTasks, fetchWeather, updateTask } from '../../client/src/api';
 import { useThumbnails } from '../../client/src/hooks/useThumbnails';
+import { useQuotes } from '../../client/src/hooks/useQuotes';
 import { useSettings } from '../../client/src/hooks/useSettings';
 import type { CalendarDay, NewsItem, Task } from '../../client/src/types';
 import { themeForHour } from '../../client/src/utils';
@@ -13,12 +14,12 @@ import { inOrder } from './model';
 import { useRemote } from './remote';
 import { forgetSettings, readSettings, saveSettings, type Settings } from './settings';
 import { surfaceOf } from './surfaces';
-import { DaySheet, PlaceSheet, SettingsSheet, StorySheet, TopicsSheet, type ThemeName } from './Sheets';
+import { DaySheet, PlaceSheet, QuotesSheet, SettingsSheet, StorySheet, TopicsSheet, type ThemeName } from './Sheets';
 
 const IDLE_MILLIS = 45_000;
 
 /** What can be on screen over the dashboard. Each is left by Back, to the one under it. */
-type Screen = { is: 'day'; day: CalendarDay; today: boolean } | { is: 'story'; item: NewsItem } | { is: 'settings' } | { is: 'place' } | { is: 'topics' };
+type Screen = { is: 'day'; day: CalendarDay; today: boolean } | { is: 'story'; item: NewsItem } | { is: 'settings' } | { is: 'place' } | { is: 'topics' } | { is: 'quotes' };
 
 /** Screens underneath stay as they were left, out of reach. The one on top gives the focus back when it closes. */
 function Layer({ active, children }: { active: boolean; children: ReactNode }) {
@@ -54,6 +55,7 @@ export function Dashboard({ account, onRemove }: { account: Account; onRemove: (
   const calendar = usePolled(fetchCalendar, today);
   const tasks = usePolled(() => fetchTasks().then(inOrder), today);
   const synced = useSettings(), topics = synced.settings?.newsTopics;
+  const quotes = useQuotes(synced.settings);
   // Once the user's topics are known, or can't be, when the server's own will do.
   const news = usePolled(synced.ready ? () => fetchNews(topics) : null, `${synced.ready} ${topics?.join(',') ?? ''}`);
   const stories = useThumbnails(news.data);
@@ -85,8 +87,9 @@ export function Dashboard({ account, onRemove }: { account: Account; onRemove: (
       case 'story': return <StorySheet item={screen.item} active={active} onClose={back} />;
       case 'place': return <PlaceSheet server={account.server} active={active} onDone={(p) => { change({ place: p }); back(); }} onClose={back} />;
       case 'topics': return <TopicsSheet synced={synced} active={active} onClose={back} />;
+      case 'quotes': return <QuotesSheet synced={synced} active={active} onClose={back} />;
       case 'settings': return (
-        <SettingsSheet settings={settings} themeNow={theme.name as ThemeName} gallery={gallery.data ?? []} email={account.email} active={active} topics={topics} onTopics={() => open({ is: 'topics' })} onChange={change}
+        <SettingsSheet settings={settings} themeNow={theme.name as ThemeName} gallery={gallery.data ?? []} email={account.email} active={active} topics={topics} onTopics={() => open({ is: 'topics' })} quotes={synced.settings?.quotes} onQuotes={() => open({ is: 'quotes' })} onChange={change}
           onPlace={() => open({ is: 'place' })} onRemove={() => { forgetSettings(); onRemove(); }} onClose={back} />
       );
     }
@@ -97,7 +100,7 @@ export function Dashboard({ account, onRemove }: { account: Account; onRemove: (
       <Layer active={top}>
         <div className={`dashboard ${settings.size}`}>
           <ClockCard now={now} settings={settings} offline={calendar.failed && tasks.failed} onSettings={() => open({ is: 'settings' })} />
-          <WeatherCard weather={weather} settings={settings} theme={theme} now={now} onPlace={() => open({ is: 'place' })} />
+          <WeatherCard weather={weather} quotes={quotes} settings={settings} theme={theme} now={now} onPlace={() => open({ is: 'place' })} />
           <CalendarCard days={calendar} settings={settings} now={now} onDay={(day, isToday) => open({ is: 'day', day, today: isToday })} />
           <TasksCard tasks={tasks} onToggle={(t) => void toggle(t)} />
           <NewsCard news={news} stories={stories} active={top} onOpen={(item) => open({ is: 'story', item })} />

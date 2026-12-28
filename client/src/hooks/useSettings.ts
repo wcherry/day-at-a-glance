@@ -11,6 +11,8 @@ export interface Synced {
   ready: boolean;
   error: string;
   change: (part: Partial<SyncedSettings>) => void;
+  /** For after the server has changed them itself. */
+  reload: () => void;
 }
 
 /** The settings a user shares between browsers and TVs. Looked at each minute, for changes made elsewhere. */
@@ -59,5 +61,5 @@ export function useSettings(signedIn = true): Synced {
       .finally(() => { if (!--saving.current) load(); });
   }, [load]);
 
-  return { settings, ready, error, change };
+  return { settings, ready, error, change, reload: load };
 }

@@ -1,4 +1,4 @@
-import type { Weather, CalendarDay, Task, Alarm, Notification, NewsItem, GalleryItem, SyncedSettings } from './types';
+import type { Weather, CalendarDay, Task, Alarm, Notification, NewsItem, GalleryItem, SyncedSettings, Quote } from './types';
 
 export type TokenStore = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
@@ -210,6 +210,28 @@ export const fetchSettings = (): Promise<SyncedSettings> =>
 /** Changes the fields given, and leaves the rest as they are. */
 export const saveSettings = (part: Partial<SyncedSettings>): Promise<SyncedSettings> =>
   fetchWithAuth(`${base}/settings`, { method: 'PATCH', body: JSON.stringify(part) }).then(r => readJson<SyncedSettings>(r));
+
+/** A batch in no particular order, from the sources the user has chosen. */
+export const fetchQuotes = (): Promise<Quote[]> => fetchWithAuth(`${base}/quotes`).then(r => readJson<Quote[]>(r));
+
+export interface ReadwiseConnection {
+  /** Whether this server can keep a token. */
+  available: boolean;
+  connected: boolean;
+  /** The token no longer works. */
+  refused: boolean;
+  /** Highlights short enough to show, once they have been loaded. */
+  count: number | null;
+}
+const readwise = async (init?: RequestInit): Promise<ReadwiseConnection> => {
+  const res = await fetchWithAuth(`${base}/quotes/readwise`, init);
+  if (res.ok) return res.json() as Promise<ReadwiseConnection>;
+  const { error } = await res.json().catch(() => ({})) as { error?: string };
+  throw new Error(error ?? 'Something went wrong. Try again in a moment.');
+};
+export const fetchReadwise = () => readwise();
+export const connectReadwise = (token: string) => readwise({ method: 'PUT', body: JSON.stringify({ token }) });
+export const disconnectReadwise = () => readwise({ method: 'DELETE' });
 
 export interface NewsTopics { topics: string[]; max: number }
 export const fetchNewsTopics = (): Promise<NewsTopics> => fetch(`${base}/news/topics`).then(r => readJson<NewsTopics>(r));
