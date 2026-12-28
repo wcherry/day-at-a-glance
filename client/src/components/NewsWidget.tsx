@@ -4,6 +4,8 @@ import { fetchNewsDetails } from '../api';
 import type { Theme, NewsItem } from '../types';
 
 interface NewsWidgetProps {
+  topics: string[] | undefined;
+  ready: boolean;
   theme: Theme;
   flat?: boolean;
 }
@@ -175,8 +177,8 @@ function NewsRow({ item, theme, onClick }: { item: NewsItem; theme: Theme; onCli
   );
 }
 
-export default function NewsWidget({ theme, flat = false }: NewsWidgetProps) {
-  const { data: news, loading, error, refresh } = useNews();
+export default function NewsWidget({ theme, topics, ready, flat = false }: NewsWidgetProps) {
+  const { data: news, loading, error, refresh } = useNews(topics, ready);
   const [selected, setSelected] = useState<NewsItem | null>(null);
 
   const scrollEl   = useRef<HTMLDivElement>(null);

@@ -12,6 +12,7 @@ import alarmsRouter        from "./routes/alarms";
 import notificationsRouter from "./routes/notifications";
 import newsRouter          from "./routes/news";
 import galleryRouter       from "./routes/gallery";
+import settingsRouter      from "./routes/settings";
 import placesRouter        from "./routes/places";
 import tvRouter            from "./routes/tv";
 
@@ -36,6 +37,7 @@ app.use("/api/alarms",        alarmsRouter);
 app.use("/api/notifications", notificationsRouter);
 app.use("/api/news",          newsRouter);
 app.use("/api/gallery",       galleryRouter);
+app.use("/api/settings",      settingsRouter);
 app.use("/api/places",        placesRouter);
 app.use("/api/tv",            tvRouter);
 

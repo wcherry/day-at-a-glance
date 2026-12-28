@@ -12,9 +12,11 @@ interface FixedLayoutProps {
   fmt: '12h' | '24h';
   calendarMode: CalendarMode;
   taskColors: TaskColors;
+  newsTopics: string[] | undefined;
+  newsReady: boolean;
 }
 
-export default function FixedLayout({ theme, units, fmt, calendarMode, taskColors }: FixedLayoutProps) {
+export default function FixedLayout({ theme, units, fmt, calendarMode, taskColors, newsTopics, newsReady }: FixedLayoutProps) {
   return (
     <div style={{
       display: 'grid',
@@ -42,7 +44,7 @@ export default function FixedLayout({ theme, units, fmt, calendarMode, taskColor
       </div>
       <div style={{ gridColumn: '1 / 2', gridRow: '3 / 4', minHeight: 0 }}>
         <ErrorBoundary name="News" theme={theme}>
-          <NewsWidget theme={theme} flat />
+          <NewsWidget theme={theme} topics={newsTopics} ready={newsReady} flat />
         </ErrorBoundary>
       </div>
       <div style={{ gridColumn: '2 / 3', gridRow: '3 / 4', minHeight: 0 }}>

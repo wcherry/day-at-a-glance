@@ -100,4 +100,6 @@ section.news:not(.card) { display: flex; gap: 20px; overflow: hidden; }
 .link .qr { padding: 20px; margin-bottom: 12px; }
 .options { display: flex; flex-direction: column; gap: 8px; margin: 0 -24px; }
 .option { display: flex; justify-content: space-between; gap: 32px; padding: 16px 24px; border-radius: 18px; }
+.options.scrolls { min-height: 0; overflow: hidden; }
+.options.scrolls .option { flex-shrink: 0; }
 .panel .pill { background: #8884; }

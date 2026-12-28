@@ -24,6 +24,11 @@ The TV asks for the dashboard's address the first time. To build an app that alr
 The session is the TV's own. It is listed among the account's devices under the TV's name, and "Remove this TV"
 ends it. The server holds it in memory only until the TV collects it; one never collected is revoked.
 
+## Settings
+
+The news topics are the user's, shared with the web app through `/api/settings`; a change made elsewhere shows
+here within a minute. The rest (city, units, clock, colors, background) belong to this TV alone.
+
 ## How it is put together
 
 - `../client/src` provides the API calls, types, themes, background and weather icons. The API code is told where

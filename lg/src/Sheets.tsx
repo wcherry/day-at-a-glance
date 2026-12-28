@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import QRCode from 'react-qr-code';
-import { fetchNewsDetails, type NewsDetails } from '../../client/src/api';
+import { fetchNewsDetails, fetchNewsTopics, type NewsDetails } from '../../client/src/api';
+import type { Synced } from '../../client/src/hooks/useSettings';
+import { toggleTopic, topicLabel } from '../../client/src/topics';
 import type { CalendarDay, GalleryItem, NewsItem } from '../../client/src/types';
 import { Event } from './Cards';
+import { usePolled } from './data';
 import { isOver } from './model';
 import { findPlaces } from './places';
 import { useKeys, useRemote } from './remote';
@@ -83,10 +86,34 @@ export function PlaceSheet({ server, active, onDone, onClose }: { server: string
   );
 }
 
+/** The user's topics, on this TV and wherever else they are signed in. */
+export function TopicsSheet({ synced, active, onClose }: { synced: Synced; active: boolean; onClose: () => void }) {
+  const available = usePolled(fetchNewsTopics, ''), chosen = synced.settings?.newsTopics;
+  useRemote(onClose, active);
+  const failed = chosen ? available.failed : synced.ready;
+  return (
+    <main className="sheet"><div className="panel">
+      <h1>News topics</h1>
+      {available.data && chosen ? <>
+        <p className="sub">{synced.error || `${chosen.map(topicLabel).join(', ')}. Choose up to ${available.data.max}, shared with your phone and computer.`}</p>
+        <div className="options scrolls" data-scroll>
+          {available.data.topics.map((topic, i) => (
+            <Button key={topic} first={!i} className="option" onClick={() => {
+              const next = toggleTopic(chosen, topic, available.data!.max);
+              if (next !== chosen) synced.change({ newsTopics: next });
+            }}><span>{topicLabel(topic)}</span><span className="sub">{chosen.includes(topic) ? '✓' : ''}</span></Button>
+          ))}
+        </div>
+      </> : <p className="sub">{failed ? 'Couldn’t load your topics. Trying again…' : 'Loading…'}</p>}
+    </div></main>
+  );
+}
+
 const THEMES = { auto: 'By time of day', morning: 'Morning', day: 'Day', evening: 'Evening', night: 'Night' } as const;
 
-export function SettingsSheet({ settings, gallery, email, active, onChange, onPlace, onRemove, onClose }: {
+export function SettingsSheet({ settings, topics, gallery, email, active, onTopics, onChange, onPlace, onRemove, onClose }: {
   settings: Settings; gallery: GalleryItem[]; email: string; active: boolean;
+  topics: string[] | undefined; onTopics: () => void;
   onChange: (change: Partial<Settings>) => void; onPlace: () => void; onRemove: () => void; onClose: () => void;
 }) {
   const [asking, setAsking] = useState(false);
@@ -103,6 +130,7 @@ export function SettingsSheet({ settings, gallery, email, active, onChange, onPl
   const themes = Object.keys(THEMES) as Array<keyof typeof THEMES>;
   const rows: Array<[string, string, () => void]> = [
     ['Weather location', settings.place?.name ?? 'Not set', onPlace],
+    ['News topics', topics?.map(topicLabel).join(', ') ?? '', onTopics],
     ['Temperature', `°${settings.units}`, () => onChange({ units: next(['F', 'C'], settings.units) })],
     ['Clock', settings.fmt === '12h' ? '12-hour' : '24-hour', () => onChange({ fmt: next(['12h', '24h'], settings.fmt) })],
     ['Colors', THEMES[settings.theme], () => onChange({ theme: next(themes, settings.theme) })],

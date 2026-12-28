@@ -5,6 +5,7 @@ import { getAuthToken, onSessionExpired } from './api';
 import { useGallery } from './hooks/useData';
 import Background from './components/Background';
 import FixedLayout from './layouts/FixedLayout';
+import { useSettings } from './hooks/useSettings';
 import TweaksPanel from './components/TweaksPanel';
 import UserMenu from './components/UserMenu';
 import LoginPage from './components/LoginPage';
@@ -52,6 +53,7 @@ export default function App() {
   const [tweaks, setTweaks] = useState<Tweaks>(loadTweaks);
   const [refreshKey, setRefreshKey] = useState(0);
   const gallery = useGallery();
+  const synced = useSettings(authed);
 
   useEffect(() => onSessionExpired(() => setAuthed(false)), []);
 
@@ -97,9 +99,11 @@ export default function App() {
           fmt={tweaks.fmt}
           calendarMode={tweaks.calendarMode}
           taskColors={taskColors}
+          newsTopics={synced.settings?.newsTopics}
+          newsReady={synced.ready}
         />
       </div>
-      <TweaksPanel tweaks={tweaks} onTweakChange={setTweak} gallery={gallery} theme={theme} />
+      <TweaksPanel tweaks={tweaks} onTweakChange={setTweak} gallery={gallery} theme={theme} synced={synced} />
       <UserMenu theme={theme} onLogout={() => setAuthed(false)} onRefresh={() => setRefreshKey(k => k + 1)} />
     </div>
   );
