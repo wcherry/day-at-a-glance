@@ -8,7 +8,7 @@ import type { useQuotes } from '../../client/src/hooks/useQuotes';
 import { quoted, SOURCE_NAMES } from '../../client/src/quotes';
 import type { CalendarDay, CalendarEvent, NewsItem, Quote, Task, Theme, Weather } from '../../client/src/types';
 import { formatHour, formatTemp } from '../../client/src/utils';
-import type { Loaded } from './data';
+import type { Loaded } from '../../client/src/hooks/usePolled';
 import { eventSpan, isOver } from './model';
 import type { Settings } from './settings';
 import { Button } from './ui';

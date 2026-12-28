@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useCalendar } from '../hooks/useData';
+import { Stale, Waiting } from './LoadState';
 import type { Theme, CalendarDay, CalendarEvent, CalendarMode } from '../types';
 
 interface CalendarWidgetProps {
@@ -128,7 +129,7 @@ function DayColumn({ day, isToday, mode, theme }: {
 }
 
 export default function CalendarWidget({ theme, calendarMode, flat = false }: CalendarWidgetProps) {
-  const days = useCalendar();
+  const calendar = useCalendar(), days = calendar.data;
   const [mode, setMode] = useState<CalendarMode>(calendarMode);
 
   const glassBg = flat
@@ -149,7 +150,7 @@ export default function CalendarWidget({ theme, calendarMode, flat = false }: Ca
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
         <div>
           <div style={{ fontSize: 10, letterSpacing: 1.4, textTransform: 'uppercase', fontWeight: 700, color: theme.sub }}>Schedule · Next 5 days</div>
-          <div style={{ fontSize: 18, fontWeight: 700 }}>This week</div>
+          <div style={{ fontSize: 18, fontWeight: 700 }}>This week{' '}<Stale of={calendar} what="your calendar" theme={theme} /></div>
         </div>
         <Segmented
           value={mode}
@@ -158,8 +159,8 @@ export default function CalendarWidget({ theme, calendarMode, flat = false }: Ca
           theme={theme}
         />
       </div>
-      {days.length === 0 ? (
-        <div style={{ flex: 1, opacity: 0.3 }} />
+      {!days ? (
+        <Waiting of={calendar} what="your calendar" theme={theme} />
       ) : (
         <div style={{ display: 'grid', gridTemplateColumns: '2.2fr 1fr 1fr 1fr 1fr', gap: 8, flex: 1, minHeight: 0 }}>
           {days.slice(0, 5).map((day, i) => (

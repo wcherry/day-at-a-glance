@@ -7,7 +7,7 @@ import { FLIP_TIMES, SOURCE_NAMES, toggleSource } from '../../client/src/quotes'
 import { toggleTopic, topicLabel } from '../../client/src/topics';
 import type { CalendarDay, GalleryItem, NewsItem, QuoteSettings, QuoteSource } from '../../client/src/types';
 import { Event } from './Cards';
-import { usePolled } from './data';
+import { usePolled } from '../../client/src/hooks/usePolled';
 import { isOver } from './model';
 import { findPlaces } from './places';
 import { useKeys, useRemote } from './remote';

@@ -3,6 +3,7 @@ import { useQuotes } from '../hooks/useQuotes';
 import type { Theme, HourlyWeather, ThreeDayForecast, SyncedSettings } from '../types';
 import { formatTemp, formatHour } from '../utils';
 import Flip from './Flip';
+import { Stale, Waiting } from './LoadState';
 import QuoteFace from './QuoteFace';
 
 interface WeatherStripProps {
@@ -92,7 +93,7 @@ function HourCell({ h, theme, units, fmt, now }: {
 }
 
 export default function WeatherStrip({ theme, units, fmt, flat = false, settings }: WeatherStripProps) {
-  const w = useWeather();
+  const weather = useWeather(), w = weather.data;
   const { ready, quote, turn, flip } = useQuotes(settings);
 
   const glassBg = flat
@@ -109,7 +110,9 @@ export default function WeatherStrip({ theme, units, fmt, flat = false, settings
 
   if (!w) {
     return (
-      <div style={{ height: '100%', background: glassBg, borderRadius: 20, backdropFilter: 'blur(24px)' }} />
+      <div id="widget-weather" style={{ height: '100%', display: 'flex', background: glassBg, borderRadius: 20, backdropFilter: 'blur(24px)' }}>
+        <Waiting of={weather} what="the weather" theme={theme} />
+      </div>
     );
   }
 
@@ -135,6 +138,7 @@ export default function WeatherStrip({ theme, units, fmt, flat = false, settings
         <span style={{ fontSize: 12, color: theme.sub, textTransform: 'capitalize' }}>
           {w.condition} · feels {formatTemp(w.feelsLikeF, units)} · humidity {w.humidity}% · wind {w.wind} mph
         </span>
+        <Stale of={weather} what="the weather" theme={theme} />
       </div>
     </div>
   );

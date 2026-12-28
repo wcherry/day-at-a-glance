@@ -1,5 +1,4 @@
 import { Router, Request, Response } from "express";
-import { weatherData } from "../data/weather";
 
 const router = Router();
 const UA = "day-at-a-glance/1.0 (wcherry69@gmail.com)";
@@ -48,8 +47,12 @@ function feelsLike(tempF: number, humidity: number, windMph: number): number {
   return tempF;
 }
 
+class NoForecast extends Error {}
+
 async function noaaFetch(url: string) {
   const res = await fetch(url, { headers: { "User-Agent": UA } });
+  // How NOAA answers for places it doesn't cover.
+  if (res.status === 404) throw new NoForecast(`NOAA ${url} → 404`);
   if (!res.ok) throw new Error(`NOAA ${url} → ${res.status}`);
   return res.json() as Promise<any>;
 }
@@ -58,8 +61,9 @@ router.get("/", async (req: Request, res: Response) => {
   const { lat, lon, tz } = req.query as Record<string, string | undefined>;
   const timezone = tz && (() => { try { Intl.DateTimeFormat(undefined, { timeZone: tz }); return tz; } catch { return "UTC"; } })() || "UTC";
 
-  if (!lat || !lon) {
-    return res.json(weatherData);
+  const within = (value: string | undefined, limit: number) => !!value && Math.abs(Number(value)) <= limit;
+  if (!within(lat, 90) || !within(lon, 180)) {
+    return res.status(400).json({ error: "lat and lon must name a place" });
   }
 
   try {
@@ -128,8 +132,9 @@ router.get("/", async (req: Request, res: Response) => {
       threeDay,
     });
   } catch (err) {
+    if (err instanceof NoForecast) return res.status(404).json({ error: "No forecast for this place" });
     console.error("NOAA fetch error:", err);
-    res.json(weatherData);
+    res.status(502).json({ error: "Weather service unavailable" });
   }
 });
 

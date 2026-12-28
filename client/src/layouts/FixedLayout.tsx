@@ -4,7 +4,7 @@ import WeatherStrip from '../components/WeatherStrip';
 import CalendarWidget from '../components/CalendarWidget';
 import TasksWidget from '../components/TasksWidget';
 import NewsWidget from '../components/NewsWidget';
-import ClockWithIcons from '../components/ClockWithIcons';
+import ClockWidget from '../components/ClockWidget';
 
 interface FixedLayoutProps {
   theme: Theme;
@@ -50,7 +50,7 @@ export default function FixedLayout({ theme, units, fmt, calendarMode, taskColor
       </div>
       <div style={{ gridColumn: '2 / 3', gridRow: '3 / 4', minHeight: 0 }}>
         <ErrorBoundary name="Clock" theme={theme}>
-          <ClockWithIcons theme={theme} fmt={fmt} flat />
+          <ClockWidget theme={theme} fmt={fmt} flat />
         </ErrorBoundary>
       </div>
     </div>

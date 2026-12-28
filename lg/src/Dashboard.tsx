@@ -9,7 +9,7 @@ import { themeForHour } from '../../client/src/utils';
 import type { Account } from './account';
 import { leaveApp } from './bus';
 import { CalendarCard, ClockCard, NewsCard, TasksCard, WeatherCard } from './Cards';
-import { useNow, usePolled } from './data';
+import { useNow, usePolled } from '../../client/src/hooks/usePolled';
 import { inOrder } from './model';
 import { useRemote } from './remote';
 import { forgetSettings, readSettings, saveSettings, type Settings } from './settings';

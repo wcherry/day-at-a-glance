@@ -1,42 +1,24 @@
 import { useState, useEffect, useRef } from 'react';
 import type { Theme } from '../types';
-import { clearAuth, getAuthUser } from '../api';
+import { getAuthUser, logout } from '../api';
 
 interface User {
-  id: number;
   name: string;
   email: string;
   initials: string;
   color: string;
 }
 
-const CURRENT_USER: User = {
-  id: 1,
-  name: 'William Cherry',
-  email: 'wcherry69@gmail.com',
-  initials: 'WC',
-  color: '#1976d2',
-};
-
-const OTHER_USERS: User[] = [
-  { id: 2, name: 'Alex Rivera',  email: 'arivera@example.com', initials: 'AR', color: '#d97a3a' },
-  { id: 3, name: 'Sam Torres',   email: 'storres@example.com', initials: 'ST', color: '#2aa898' },
-  { id: 4, name: 'Jordan Lee',   email: 'jlee@example.com',    initials: 'JL', color: '#7a4ad8' },
-];
-
-export default function UserMenu({ theme, onLogout, onRefresh }: { theme: Theme; onLogout?: () => void; onRefresh?: () => void }) {
+export default function UserMenu({ theme, onLogout, onRefresh, onSettings }: { theme: Theme; onLogout: () => void; onRefresh: () => void; onSettings: () => void }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
-  const authUser = getAuthUser();
-  const currentUser: User = authUser
-    ? {
-        id: 1,
-        name: authUser.email?.split('@')[0] ?? authUser.email ?? '',
-        email: authUser.email ?? '',
-        initials: (authUser.email ?? '??').slice(0, 2).toUpperCase(),
-        color: '#1976d2',
-      }
-    : CURRENT_USER;
+  const email = getAuthUser()?.email ?? '';
+  const currentUser: User = {
+    name: email.split('@')[0],
+    email,
+    initials: (email || '??').slice(0, 2).toUpperCase(),
+    color: '#1976d2',
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -104,41 +86,17 @@ export default function UserMenu({ theme, onLogout, onRefresh }: { theme: Theme;
 
           {/* Refresh / Logout */}
           <div style={{ padding: '6px 0' }}>
-            <MenuItem theme={theme} icon={<RefreshIcon />} onClick={() => { setOpen(false); onRefresh?.(); }}>
+            <MenuItem theme={theme} icon={<RefreshIcon />} onClick={() => { setOpen(false); onRefresh(); }}>
               Refresh
             </MenuItem>
-            <MenuItem theme={theme} icon={<LogoutIcon />} onClick={() => { clearAuth(); setOpen(false); onLogout?.(); }}>
+            <MenuItem theme={theme} icon={<LogoutIcon />} onClick={() => { void logout(); setOpen(false); onLogout(); }}>
               Logout
             </MenuItem>
           </div>
 
-          {/* Switch User */}
-          <div style={{ borderTop: `1px solid ${theme.glassBorder}` }}>
-            <div style={{
-              padding: '8px 16px 4px',
-              fontSize: 10, fontWeight: 700, letterSpacing: 1.2,
-              textTransform: 'uppercase', color: theme.sub,
-              pointerEvents: 'none',
-            }}>
-              Switch User
-            </div>
-            {OTHER_USERS.map(user => (
-              <MenuItem
-                key={user.id}
-                theme={theme}
-                icon={<Avatar user={user} size={24} fontSize={10} />}
-                onClick={() => setOpen(false)}
-              >
-                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                  {user.name}
-                </span>
-              </MenuItem>
-            ))}
-          </div>
-
           {/* Settings */}
           <div style={{ borderTop: `1px solid ${theme.glassBorder}`, padding: '6px 0' }}>
-            <MenuItem theme={theme} icon={<SettingsIcon />} onClick={() => setOpen(false)}>
+            <MenuItem theme={theme} icon={<SettingsIcon />} onClick={() => { setOpen(false); onSettings(); }}>
               Settings
             </MenuItem>
           </div>

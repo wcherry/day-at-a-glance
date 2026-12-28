@@ -16,7 +16,7 @@ export function useNow(): Date {
   return now;
 }
 
-export interface Loaded<T> { data: T | null; failed: boolean; set: (change: (data: T) => T) => void; reload: () => void }
+export interface Loaded<T> { data: T | null; failed: boolean; /** Why, while it is failing. */ error: unknown; set: (change: (data: T) => T) => void; reload: () => void }
 
 /**
  * Loaded now, every ten minutes, when the TV comes back to the app, and when `key` changes. A failure
@@ -24,7 +24,7 @@ export interface Loaded<T> { data: T | null; failed: boolean; set: (change: (dat
  */
 export function usePolled<T>(load: (() => Promise<T>) | null, key: string): Loaded<T> {
   const [data, setData] = useState<T | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [failure, setFailure] = useState<{ error: unknown } | null>(null);
   const loader = useRef(load);
   loader.current = load;
   const latest = useRef(0), good = useRef(0);
@@ -33,10 +33,10 @@ export function usePolled<T>(load: (() => Promise<T>) | null, key: string): Load
     if (!loader.current) return;
     // Only the newest answer counts, and one that never comes counts as a failure.
     const mine = ++latest.current;
-    const late = setTimeout(() => { if (mine === latest.current) { latest.current++; setFailed(true); } }, GIVE_UP_MILLIS);
+    const late = setTimeout(() => { if (mine === latest.current) { latest.current++; setFailure({ error: new Error('No answer') }); } }, GIVE_UP_MILLIS);
     loader.current().then(
-      (value) => { if (mine === latest.current) { good.current = Date.now(); setData(value); setFailed(false); } },
-      (e) => { console.error('load', e); if (mine === latest.current) setFailed(true); },
+      (value) => { if (mine === latest.current) { good.current = Date.now(); setData(value); setFailure(null); } },
+      (e) => { console.error('load', e); if (mine === latest.current) setFailure({ error: e }); },
     ).finally(() => clearTimeout(late));
   }, []);
 
@@ -50,5 +50,5 @@ export function usePolled<T>(load: (() => Promise<T>) | null, key: string): Load
 
   /** Changes what is shown, and lets no answer already on its way undo it. */
   const set = useCallback((change: (data: T) => T) => { latest.current++; setData((d) => (d === null ? d : change(d))); }, []);
-  return { data, failed, set, reload };
+  return { data, failed: failure !== null, error: failure?.error, set, reload };
 }

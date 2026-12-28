@@ -6,6 +6,7 @@ import { useGallery } from './hooks/useData';
 import Background from './components/Background';
 import FixedLayout from './layouts/FixedLayout';
 import { useSettings } from './hooks/useSettings';
+import { useNow } from './hooks/usePolled';
 import TweaksPanel from './components/TweaksPanel';
 import UserMenu from './components/UserMenu';
 import LoginPage from './components/LoginPage';
@@ -52,14 +53,16 @@ export default function App() {
   const [authed, setAuthed] = useState(() => !!getAuthToken());
   const [tweaks, setTweaks] = useState<Tweaks>(loadTweaks);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const hour = useNow().getHours();
   const gallery = useGallery();
   const synced = useSettings(authed);
 
   useEffect(() => onSessionExpired(() => setAuthed(false)), []);
 
   const theme = useMemo(
-    () => themeForHour(new Date().getHours(), tweaks.themeOverride),
-    [tweaks.themeOverride]
+    () => themeForHour(hour, tweaks.themeOverride),
+    [hour, tweaks.themeOverride]
   );
 
   const effects = useMemo(() => {
@@ -104,8 +107,8 @@ export default function App() {
           settings={synced.settings}
         />
       </div>
-      <TweaksPanel tweaks={tweaks} onTweakChange={setTweak} gallery={gallery} theme={theme} synced={synced} />
-      <UserMenu theme={theme} onLogout={() => setAuthed(false)} onRefresh={() => setRefreshKey(k => k + 1)} />
+      <TweaksPanel tweaks={tweaks} onTweakChange={setTweak} gallery={gallery} theme={theme} synced={synced} open={settingsOpen} onOpenChange={setSettingsOpen} />
+      <UserMenu theme={theme} onLogout={() => { setSettingsOpen(false); setAuthed(false); }} onSettings={() => setSettingsOpen(true)} onRefresh={() => setRefreshKey(k => k + 1)} />
     </div>
   );
 }

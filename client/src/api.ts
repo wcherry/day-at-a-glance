@@ -1,4 +1,4 @@
-import type { Weather, CalendarDay, Task, Alarm, Notification, NewsItem, GalleryItem, SyncedSettings, Quote } from './types';
+import type { Weather, CalendarDay, Task, NewsItem, GalleryItem, SyncedSettings, Quote } from './types';
 
 export type TokenStore = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
@@ -21,10 +21,8 @@ export interface AuthUser {
   is_admin: boolean;
 }
 
-export interface AuthResult {
-  token: string;
-  user: AuthUser;
-}
+/** An error whose message is meant for the user. */
+export class Explained extends Error {}
 
 export function getAuthToken(): string | null {
   return store.getItem(AUTH_TOKEN_KEY);
@@ -51,24 +49,28 @@ function authHeaders(): Record<string, string> {
   };
 }
 
-export async function login(email: string, password: string): Promise<AuthResult> {
-  console.log(`Login: ${email}`);
+/** Signs this browser in, unless the account needs a two-factor code that wasn't given. */
+export async function login(email: string, password: string, totpCode?: string): Promise<{ requiresTwoFactor?: boolean }> {
   const res = await fetch(`${base}/auth/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, password }),
+    body: JSON.stringify({ email, password, totpCode }),
   });
   if (res.status >= 500) throw new Error('Sign-in is temporarily unavailable. Please try again shortly.');
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    throw new Error((err as { message?: string }).message ?? 'Invalid email or password');
+    // Neutrino's own errors have the message one level down.
+    const { message, error } = err as { message?: string; error?: { message?: string } };
+    throw new Error(message ?? error?.message ?? 'Invalid email or password');
   }
-  const data = await res.json() as { token: string; refresh_token: string; user?: AuthUser };
+  const data = await res.json() as { token?: string; refresh_token?: string; user?: AuthUser; requiresTwoFactor?: boolean };
+  if (data.requiresTwoFactor) return { requiresTwoFactor: true };
   const token = data.token ?? '';
   const refreshToken = data.refresh_token ?? '';
+  if (!token) throw new Error('Sign-in is temporarily unavailable. Please try again shortly.');
   const user: AuthUser = data.user ?? { id: '', email, is_admin: false };
   storeSession(token, refreshToken, user);
-  return { token, user };
+  return {};
 }
 
 export function storeSession(token: string, refreshToken: string, user: AuthUser) {
@@ -168,11 +170,11 @@ async function fetchWithAuth(url: string, init: RequestInit = {}): Promise<Respo
 
 const TZ = encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone);
 
-export const fetchWeather = (lat?: number, lon?: number): Promise<Weather> => {
-  const params = new URLSearchParams({ tz: Intl.DateTimeFormat().resolvedOptions().timeZone });
-  if (lat != null && lon != null) { params.set("lat", String(lat)); params.set("lon", String(lon)); }
-  return fetch(`${base}/weather?${params}`).then(r => readJson<Weather>(r));
-};
+export const fetchWeather = (lat: number, lon: number): Promise<Weather> =>
+  fetch(`${base}/weather?tz=${TZ}&lat=${lat}&lon=${lon}`).then(r => {
+    if (r.status === 404) throw new Explained('There is no forecast for where you are. It covers the US only.');
+    return readJson<Weather>(r);
+  });
 
 export const fetchCalendar = (): Promise<CalendarDay[]> =>
   fetchWithAuth(`${base}/calendar?tz=${TZ}`).then(r => readJson<CalendarDay[]>(r));
@@ -202,8 +204,6 @@ export const deleteTask = (id: string): Promise<void> =>
       if (!res.ok) throw new Error(`Request failed: ${res.status}`);
     });
 
-export const fetchAlarms = (): Promise<Alarm[]> => fetch(`${base}/alarms`).then(r => readJson<Alarm[]>(r));
-export const fetchNotifications = (): Promise<Notification[]> => fetch(`${base}/notifications`).then(r => readJson<Notification[]>(r));
 export const fetchSettings = (): Promise<SyncedSettings> =>
   fetchWithAuth(`${base}/settings`).then(r => readJson<SyncedSettings>(r));
 
