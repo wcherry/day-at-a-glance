@@ -27,7 +27,7 @@ ends it. The server holds it in memory only until the TV collects it; one never 
 ## Settings
 
 The news topics are the user's, shared with the web app through `/api/settings`; a change made elsewhere shows
-here within a minute. The rest (city, units, clock, colors, background) belong to this TV alone.
+here within a minute. The rest (city, size, units, clock, colors, background) belong to this TV alone.
 
 ## How it is put together
 

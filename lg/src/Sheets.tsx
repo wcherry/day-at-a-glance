@@ -110,10 +110,11 @@ export function TopicsSheet({ synced, active, onClose }: { synced: Synced; activ
 }
 
 const THEMES = { auto: 'By time of day', morning: 'Morning', day: 'Day', evening: 'Evening', night: 'Night' } as const;
+export type ThemeName = Exclude<keyof typeof THEMES, 'auto'>;
 
-export function SettingsSheet({ settings, topics, gallery, email, active, onTopics, onChange, onPlace, onRemove, onClose }: {
+export function SettingsSheet({ settings, themeNow, topics, gallery, email, active, onTopics, onChange, onPlace, onRemove, onClose }: {
   settings: Settings; gallery: GalleryItem[]; email: string; active: boolean;
-  topics: string[] | undefined; onTopics: () => void;
+  themeNow: ThemeName; topics: string[] | undefined; onTopics: () => void;
   onChange: (change: Partial<Settings>) => void; onPlace: () => void; onRemove: () => void; onClose: () => void;
 }) {
   const [asking, setAsking] = useState(false);
@@ -131,9 +132,10 @@ export function SettingsSheet({ settings, topics, gallery, email, active, onTopi
   const rows: Array<[string, string, () => void]> = [
     ['Weather location', settings.place?.name ?? 'Not set', onPlace],
     ['News topics', topics?.map(topicLabel).join(', ') ?? '', onTopics],
+    ['Size', settings.size === 'compact' ? 'Compact' : 'Standard', () => onChange({ size: next(['standard', 'compact'], settings.size) })],
     ['Temperature', `°${settings.units}`, () => onChange({ units: next(['F', 'C'], settings.units) })],
     ['Clock', settings.fmt === '12h' ? '12-hour' : '24-hour', () => onChange({ fmt: next(['12h', '24h'], settings.fmt) })],
-    ['Colors', THEMES[settings.theme], () => onChange({ theme: next(themes, settings.theme) })],
+    ['Colors', settings.theme === 'auto' ? `${THEMES.auto} (now ${THEMES[themeNow]})` : THEMES[settings.theme], () => onChange({ theme: next(themes, settings.theme) })],
     ['Background', gallery.find((g) => g.id === settings.photoId)?.label ?? '—', () => { if (gallery.length) onChange({ photoId: next(gallery.map((g) => g.id), settings.photoId) }); }],
     ['Moving background', settings.motion ? 'On' : 'Off', () => onChange({ motion: !settings.motion })],
     ['Remove this TV', email, () => setAsking(true)],
