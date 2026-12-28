@@ -53,6 +53,27 @@ describe("GET /api/news", () => {
     expect(asked()).toEqual(["tennis", "tennis"]);
   });
 
+  it("asks for a story's details once, and then knows its picture", async () => {
+    const [{ uuid, thumbnail }] = (await request(app).get("/api/news?topics=movies")).body;
+    expect(thumbnail).toBeUndefined();
+    fetchSpy.mockClear();
+    fetchSpy.mockImplementation(async () => new Response(JSON.stringify({ data: { uuid, thumbnail: "https://x.test/a.jpg", body: "b" } })));
+    const both = await Promise.all([request(app).get(`/api/news/${uuid}`), request(app).get(`/api/news/${uuid}`)]);
+    for (const res of both) expect(res.body.data.body).toBe("b");
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect((await request(app).get("/api/news?topics=movies")).body[0].thumbnail).toBe("https://x.test/a.jpg");
+  });
+
+  it("does not remember details that failed, or ask for an id that can't be one", async () => {
+    fetchSpy.mockResolvedValueOnce(new Response("{}", { status: 404 }));
+    expect((await request(app).get("/api/news/gone")).status).toBe(502);
+    fetchSpy.mockResolvedValueOnce(new Response(JSON.stringify({ data: { thumbnail: null } })));
+    expect((await request(app).get("/api/news/gone")).status).toBe(200);
+    fetchSpy.mockClear();
+    expect((await request(app).get("/api/news/a%2Fb")).status).toBe(400);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
   it("falls back on older stories when a refresh fails", async () => {
     await request(app).get("/api/news?topics=food");
     const later = Date.now() + FRESH_MS + 1000;
