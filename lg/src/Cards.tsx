@@ -47,7 +47,7 @@ export function WeatherCard({ weather, settings, theme, now, onPlace }: { weathe
       <div className="ahead">
         <div className="sub where">{w.location} · <span className="cond">{w.condition}</span> · feels {formatTemp(w.feelsLikeF, units)}</div>
         <div className="hours">
-          {w.hourly.slice(start, start + 7).map((h, i) => (
+          {w.hourly.slice(start, start + (settings.size === 'compact' ? 10 : 7)).map((h, i) => (
             <div key={i} className="hour">
               <span className="sub">{i ? formatHour(h.h, fmt) : 'Now'}</span>
               <WxGlyph cond={h.cond} size={48} theme={theme} />

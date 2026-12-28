@@ -93,7 +93,7 @@ export function Dashboard({ account, onRemove }: { account: Account; onRemove: (
     <div className="stage" style={colors}>
       <Background photoId={settings.photoId} gallery={gallery.data ?? []} effects={settings.motion ? ['zoom', 'tint'] : ['tint']} intensity={0} theme={theme} />
       <Layer active={top}>
-        <div className="dashboard">
+        <div className={`dashboard ${settings.size}`}>
           <ClockCard now={now} settings={settings} offline={calendar.failed && tasks.failed} onSettings={() => open({ is: 'settings' })} />
           <WeatherCard weather={weather} settings={settings} theme={theme} now={now} onPlace={() => open({ is: 'place' })} />
           <CalendarCard days={calendar} settings={settings} now={now} onDay={(day, isToday) => open({ is: 'day', day, today: isToday })} />

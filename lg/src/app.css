@@ -85,9 +85,19 @@ main { width: 1920px; height: 1080px; padding: 54px 96px; }
 .task.done .title { text-decoration: line-through; }
 
 section.news:not(.card) { display: flex; gap: 20px; overflow: hidden; }
-.story { flex: 0 0 calc((100% - 40px) / 3); display: flex; flex-direction: column; gap: 6px; font-size: 26px; line-height: 1.35; }
+.story { flex: 0 0 calc((100% - 40px) / 3); display: flex; flex-direction: column; gap: 6px; padding-block: 16px; font-size: 26px; line-height: 1.35; }
 .story .sub { font-size: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .story b { font-weight: 600; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* Compact: everything smaller, which makes the screen bigger, and the room goes to the calendar, tasks and news. */
+.dashboard.compact { zoom: 0.8; grid-template-rows: 244px minmax(0, 1fr) 176px; }
+.compact .clock { grid-column: 1 / 4; }
+.compact .weather { grid-column: 4 / 13; }
+.compact .time { font-size: 140px; }
+.compact .time small { font-size: 50px; }
+.compact .event b { -webkit-line-clamp: 3; }
+.compact .task { padding-block: 10px; }
+.compact .story { flex-basis: calc((100% - 60px) / 4); }
 
 /* Over the dashboard */
 .sheet { display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,0.6); }
@@ -98,8 +108,8 @@ section.news:not(.card) { display: flex; gap: 20px; overflow: hidden; }
 .body > * { flex-shrink: 0; }
 .link { text-align: center; font-size: 24px; }
 .link .qr { padding: 20px; margin-bottom: 12px; }
-.options { display: flex; flex-direction: column; gap: 8px; margin: 0 -24px; }
-.option { display: flex; justify-content: space-between; gap: 32px; padding: 16px 24px; border-radius: 18px; }
+.options { display: flex; flex-direction: column; gap: 4px; margin: 0 -24px; }
+.option { display: flex; justify-content: space-between; gap: 32px; padding: 10px 24px; border-radius: 18px; }
 .options.scrolls { min-height: 0; overflow: hidden; }
 .options.scrolls .option { flex-shrink: 0; }
 .panel .pill { background: #8884; }

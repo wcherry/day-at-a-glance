@@ -131,6 +131,7 @@ export function SettingsSheet({ settings, topics, gallery, email, active, onTopi
   const rows: Array<[string, string, () => void]> = [
     ['Weather location', settings.place?.name ?? 'Not set', onPlace],
     ['News topics', topics?.map(topicLabel).join(', ') ?? '', onTopics],
+    ['Size', settings.size === 'compact' ? 'Compact' : 'Standard', () => onChange({ size: next(['standard', 'compact'], settings.size) })],
     ['Temperature', `°${settings.units}`, () => onChange({ units: next(['F', 'C'], settings.units) })],
     ['Clock', settings.fmt === '12h' ? '12-hour' : '24-hour', () => onChange({ fmt: next(['12h', '24h'], settings.fmt) })],
     ['Colors', THEMES[settings.theme], () => onChange({ theme: next(themes, settings.theme) })],

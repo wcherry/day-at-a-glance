@@ -24,7 +24,8 @@ const { Vault } = await import('../vault');
 const { fetchCalendar } = await import('../../../client/src/api');
 type Saved = import('../account').Saved;
 
-const SESSION = { token: 'old', refresh_token: 'r1', email: 'someone' };
+// The hyphens can't occur in base64, so the sealed session never contains this by chance.
+const SESSION = { token: 'old', refresh_token: 'refresh-token-1', email: 'someone' };
 const settle = () => new Promise((r) => setTimeout(r, 20));
 let answers: Record<string, () => Response>;
 let asked: string[];
@@ -46,7 +47,7 @@ async function kept() {
 
 it('keeps the session sealed, and finds it again', async () => {
   await kept();
-  expect([...disk.values()].join()).not.toContain('r1');
+  expect([...disk.values()].join()).not.toContain(SESSION.refresh_token);
   const again = await Account.restore(new Vault());
   expect(again?.email).toBe('someone');
   expect(again?.server).toBe('http://home');
