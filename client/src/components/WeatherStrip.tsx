@@ -1,6 +1,6 @@
 import { useWeather } from '../hooks/useData';
 import { useQuotes } from '../hooks/useQuotes';
-import type { Theme, HourlyWeather, ThreeDayForecast, SyncedSettings } from '../types';
+import type { Theme, HourlyWeather, Place, ThreeDayForecast, SyncedSettings } from '../types';
 import { formatTemp, formatHour } from '../utils';
 import Flip from './Flip';
 import { Stale, Waiting } from './LoadState';
@@ -12,6 +12,8 @@ interface WeatherStripProps {
   fmt: '12h' | '24h';
   flat?: boolean;
   settings: SyncedSettings | null;
+  place: Place | null;
+  onChooseCity: () => void;
 }
 
 export function WxGlyph({ cond, size = 48, theme }: { cond: string; size?: number; theme: Theme }) {
@@ -92,8 +94,8 @@ function HourCell({ h, theme, units, fmt, now }: {
   );
 }
 
-export default function WeatherStrip({ theme, units, fmt, flat = false, settings }: WeatherStripProps) {
-  const weather = useWeather(), w = weather.data;
+export default function WeatherStrip({ theme, units, fmt, flat = false, settings, place, onChooseCity }: WeatherStripProps) {
+  const weather = useWeather(place), w = weather.data;
   const { ready, quote, turn, flip } = useQuotes(settings);
 
   const glassBg = flat
@@ -111,7 +113,12 @@ export default function WeatherStrip({ theme, units, fmt, flat = false, settings
   if (!w) {
     return (
       <div id="widget-weather" style={{ height: '100%', display: 'flex', background: glassBg, borderRadius: 20, backdropFilter: 'blur(24px)' }}>
-        <Waiting of={weather} what="the weather" theme={theme} />
+        <Waiting of={weather} what="the weather" theme={theme}>
+          <button onClick={onChooseCity} style={{
+            padding: '6px 14px', borderRadius: 999, border: `1px solid ${theme.glassBorder}`,
+            background: theme.chip, color: theme.text, fontSize: 12, fontWeight: 600, cursor: 'pointer',
+          }}>Choose a city</button>
+        </Waiting>
       </div>
     );
   }

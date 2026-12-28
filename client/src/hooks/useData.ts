@@ -4,7 +4,7 @@ import {
   fetchTasks, createTask, updateTask, deleteTask,
   type NewsTopics,
 } from '../api';
-import type { NewsItem, GalleryItem } from '../types';
+import type { NewsItem, GalleryItem, Place } from '../types';
 import { useNow, usePolled } from './usePolled';
 
 const REFRESH_INTERVAL = 10 * 60 * 1000;
@@ -20,8 +20,8 @@ function whereAmI(): Promise<{ lat: number; lon: number }> {
     const unknown = (denied: boolean) => {
       if (lastPlace) resolve(lastPlace);
       else reject(new Explained(denied
-        ? 'Weather needs to know where you are. Allow this site to use your location in your browser.'
-        : 'Your browser couldn’t tell where you are. Trying again shortly.'));
+        ? 'Weather needs to know where you are. Allow this site to use your location, or choose a city.'
+        : 'Your browser couldn’t tell where you are. Trying again shortly, or choose a city.'));
     };
     if (!navigator.geolocation) { unknown(false); return; }
     navigator.geolocation.getCurrentPosition(
@@ -32,7 +32,11 @@ function whereAmI(): Promise<{ lat: number; lon: number }> {
   });
 }
 
-export const useWeather = () => usePolled(() => whereAmI().then(({ lat, lon }) => fetchWeather(lat, lon)), '');
+/** For the city chosen, or where the browser says it is. */
+export const useWeather = (place: Place | null) => usePolled(
+  async () => { const { lat, lon } = place ?? await whereAmI(); return fetchWeather(lat, lon); },
+  place ? `${place.lat},${place.lon}` : '',
+);
 
 // Both are about days, so they are loaded again when a new one starts.
 export const useCalendar = () => usePolled(fetchCalendar, useNow().toDateString());

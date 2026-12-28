@@ -1,6 +1,6 @@
-import type { TempUnit, ThemeOverride, TimeFormat } from '../../client/src/types';
+import type { Place, TempUnit, ThemeOverride, TimeFormat } from '../../client/src/types';
 
-export interface Place { name: string; lat: number; lon: number }
+export type { Place };
 export type Size = 'standard' | 'compact';
 export interface Settings {
   size: Size;
