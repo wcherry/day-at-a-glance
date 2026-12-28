@@ -11,7 +11,8 @@ import { useNow, usePolled } from './data';
 import { inOrder } from './model';
 import { useRemote } from './remote';
 import { forgetSettings, readSettings, saveSettings, type Settings } from './settings';
-import { DaySheet, PlaceSheet, SettingsSheet, StorySheet, TopicsSheet } from './Sheets';
+import { surfaceOf } from './surfaces';
+import { DaySheet, PlaceSheet, SettingsSheet, StorySheet, TopicsSheet, type ThemeName } from './Sheets';
 
 const IDLE_MILLIS = 45_000;
 
@@ -70,11 +71,10 @@ export function Dashboard({ account, onRemove }: { account: Account; onRemove: (
     try { await updateTask(task.id, { done: !task.done }); } catch (e) { console.error('task', e); mark(task.done); }
   };
 
-  const theme = themeForHour(now.getHours(), settings.theme), dark = theme.name === 'night';
+  const theme = themeForHour(now.getHours(), settings.theme), surface = surfaceOf(theme);
   const colors = {
-    '--text': theme.text, '--rain': dark ? '#6bb6ff' : '#2a7ac8', '--sub': theme.sub, '--accent': theme.accent,
-    // Denser than the web's glass, and without its blur: read from across a room, drawn by a TV.
-    '--card': dark ? 'rgba(20,18,40,0.74)' : 'rgba(255,255,255,0.56)', '--panel': dark ? '#1b1a30' : '#f6f3f1', '--chip': dark ? 'rgba(255,255,255,0.10)' : 'rgba(255,255,255,0.55)',
+    '--text': theme.text, '--sub': surface.sub, '--accent': surface.accent, '--rain': surface.rain,
+    '--card': surface.card, '--panel': surface.panel, '--chip': surface.chip,
   } as CSSProperties;
 
   const show = (screen: Screen, active: boolean) => {
@@ -84,14 +84,14 @@ export function Dashboard({ account, onRemove }: { account: Account; onRemove: (
       case 'place': return <PlaceSheet server={account.server} active={active} onDone={(p) => { change({ place: p }); back(); }} onClose={back} />;
       case 'topics': return <TopicsSheet synced={synced} active={active} onClose={back} />;
       case 'settings': return (
-        <SettingsSheet settings={settings} gallery={gallery.data ?? []} email={account.email} active={active} topics={topics} onTopics={() => open({ is: 'topics' })} onChange={change}
+        <SettingsSheet settings={settings} themeNow={theme.name as ThemeName} gallery={gallery.data ?? []} email={account.email} active={active} topics={topics} onTopics={() => open({ is: 'topics' })} onChange={change}
           onPlace={() => open({ is: 'place' })} onRemove={() => { forgetSettings(); onRemove(); }} onClose={back} />
       );
     }
   };
   return (
     <div className="stage" style={colors}>
-      <Background photoId={settings.photoId} gallery={gallery.data ?? []} effects={settings.motion ? ['zoom', 'tint'] : ['tint']} intensity={0} theme={theme} />
+      <Background photoId={settings.photoId} gallery={gallery.data ?? []} effects={settings.motion ? ['zoom', 'tint'] : ['tint']} intensity={0} theme={{ ...theme, overlay: surface.overlay }} />
       <Layer active={top}>
         <div className={`dashboard ${settings.size}`}>
           <ClockCard now={now} settings={settings} offline={calendar.failed && tasks.failed} onSettings={() => open({ is: 'settings' })} />
