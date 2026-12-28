@@ -31,6 +31,8 @@ export interface Notification {
 export interface NewsItem {
   id: number; src: string; time: string; category: string; title: string;
   published_at: string; url: string; uuid: string;
+  /** Null if it has none; absent if the server doesn't know yet. */
+  thumbnail?: string | null;
 }
 /** Follows the user to every device. The fields are checked by src/routes/settings.ts. */
 export interface SyncedSettings {
