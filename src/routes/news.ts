@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { DEFAULT_NEWS_TOPICS, MAX_NEWS_TOPICS, NEWS_TOPICS, isTopicChoice } from "../data/newsTopics";
-import { newsFor } from "../lib/newsFeed";
+import { detailsOf, knownThumbnail, newsFor } from "../lib/newsFeed";
 
 const router = Router();
 const NEWS_API_KEY = process.env.NEWS_API_KEY || "";
@@ -41,6 +41,8 @@ router.get("/", async (req, res) => {
       published_at: article.published_at,
       url: article.original_url,
       uuid: article.uuid || "",
+      // Left out while unknown; the client then asks for the details.
+      thumbnail: knownThumbnail(article.uuid),
     })));
   } catch {
     // newsFor has logged why.
@@ -52,19 +54,15 @@ router.get("/:uuid", async (req, res) => {
   if (!NEWS_API_KEY) {
     return res.status(404).json({ error: "No API key configured" });
   }
+  if (!/^[\w-]{1,64}$/.test(req.params.uuid)) {
+    return res.status(400).json({ error: "Not a story's id" });
+  }
 
   try {
-    const response = await fetch(
-      `https://api.freenewsapi.io/v1/details?uuid=${encodeURIComponent(req.params.uuid)}`,
-      { headers: { "x-api-key": NEWS_API_KEY } },
-    );
-    if (!response.ok) throw new Error(`FreeNewsAPI details → ${response.status}`);
-    const json = await response.json();
-
-    res.json(json);
+    res.json({ data: await detailsOf(req.params.uuid, NEWS_API_KEY) });
   } catch (err) {
-    console.error("FreeNewsAPI details error:", err);
-    res.status(500).json({ error: "Failed to fetch article details" });
+    console.error("[news] could not load details:", err);
+    res.status(502).json({ error: "Failed to fetch article details" });
   }
 });
 

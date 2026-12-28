@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import Background from '../../client/src/components/Background';
 import { fetchCalendar, fetchGallery, fetchNews, fetchTasks, fetchWeather, updateTask } from '../../client/src/api';
+import { useThumbnails } from '../../client/src/hooks/useThumbnails';
 import { useSettings } from '../../client/src/hooks/useSettings';
 import type { CalendarDay, NewsItem, Task } from '../../client/src/types';
 import { themeForHour } from '../../client/src/utils';
@@ -55,6 +56,7 @@ export function Dashboard({ account, onRemove }: { account: Account; onRemove: (
   const synced = useSettings(), topics = synced.settings?.newsTopics;
   // Once the user's topics are known, or can't be, when the server's own will do.
   const news = usePolled(synced.ready ? () => fetchNews(topics) : null, `${synced.ready} ${topics?.join(',') ?? ''}`);
+  const stories = useThumbnails(news.data);
   const gallery = usePolled(fetchGallery, '');
   const weather = usePolled(place && (() => fetchWeather(place.lat, place.lon)), place ? `${place.lat},${place.lon}` : '');
 
@@ -98,7 +100,7 @@ export function Dashboard({ account, onRemove }: { account: Account; onRemove: (
           <WeatherCard weather={weather} settings={settings} theme={theme} now={now} onPlace={() => open({ is: 'place' })} />
           <CalendarCard days={calendar} settings={settings} now={now} onDay={(day, isToday) => open({ is: 'day', day, today: isToday })} />
           <TasksCard tasks={tasks} onToggle={(t) => void toggle(t)} />
-          <NewsCard news={news} active={top} onOpen={(item) => open({ is: 'story', item })} />
+          <NewsCard news={news} stories={stories} active={top} onOpen={(item) => open({ is: 'story', item })} />
         </div>
       </Layer>
       {stack.map((screen, i) => <Layer key={i} active={i === stack.length - 1}>{show(screen, i === stack.length - 1)}</Layer>)}

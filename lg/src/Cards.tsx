@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { EVENT_COLORS } from '../../client/src/components/CalendarWidget';
+import Picture from '../../client/src/components/Picture';
 import { WxGlyph } from '../../client/src/components/WeatherStrip';
 import type { CalendarDay, CalendarEvent, NewsItem, Task, Theme, Weather } from '../../client/src/types';
 import { formatHour, formatTemp } from '../../client/src/utils';
@@ -117,7 +118,7 @@ export function TasksCard({ tasks, onToggle }: { tasks: Loaded<Task[]>; onToggle
 }
 
 /** Stories side by side. They move along by themselves until someone is among them. */
-export function NewsCard({ news, active, onOpen }: { news: Loaded<NewsItem[]>; active: boolean; onOpen: (item: NewsItem) => void }) {
+export function NewsCard({ news, stories, active, onOpen }: { news: Loaded<NewsItem[]>; /** The same, with their pictures. */ stories: NewsItem[] | null; active: boolean; onOpen: (item: NewsItem) => void }) {
   const row = useRef<HTMLDivElement>(null);
   const loaded = !!news.data?.length;
   useEffect(() => {
@@ -131,13 +132,13 @@ export function NewsCard({ news, active, onOpen }: { news: Loaded<NewsItem[]>; a
     return () => clearInterval(timer);
   }, [loaded, active]);
   if (!news.data) return <section className="card news"><Waiting of={news} what="the news" /></section>;
-  if (!loaded) return <section className="card news"><div className="waiting">No stories just now.</div></section>;
+  if (!loaded || !stories) return <section className="card news"><div className="waiting">No stories just now.</div></section>;
   return (
     <section className="news" ref={row} data-scroll>
-      {news.data.map((item) => (
+      {stories.map((item) => (
         <Button key={item.id} className="card story" onClick={() => onOpen(item)}>
-          <span className="sub">{item.src} · {item.time}</span>
-          <b>{item.title}</b>
+          <Picture src={item.thumbnail} className="shot" />
+          <span className="words"><span className="sub">{item.src} · {item.time}</span><b>{item.title}</b></span>
         </Button>
       ))}
     </section>
