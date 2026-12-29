@@ -63,12 +63,22 @@ describe("GET /api/weather", () => {
     startTime: `2026-05-${day}T${isDaytime ? "10" : "22"}:00:00Z`,
   });
 
-  function mockNoaa(status = 200) {
+  const alert = (properties: object) => ({ properties: {
+    event: "Flood Warning", severity: "Severe", urgency: "Expected", messageType: "Alert",
+    onset: "2026-05-12T20:00:00-04:00", ends: "2026-05-13T08:00:00-04:00", ...properties,
+  } });
+
+  function mockNoaa(status = 200, { shortForecast = "Partly Cloudy", alerts = [] as object[] | null } = {}) {
     fetchSpy.mockImplementation(async (url: string) => {
-      const properties = url.endsWith("/hourly") ? { periods: Array.from({ length: 30 }, (_, i) => hour(i)) }
+      if (url.includes("/alerts/")) {
+        if (!alerts) throw new TypeError("fetch failed");
+        return new Response(JSON.stringify({ features: alerts }), { status });
+      }
+      const properties = url.endsWith("/hourly") ? { periods: Array.from({ length: 30 }, (_, i) => ({ ...hour(i), shortForecast })) }
         : url.endsWith("/forecast") ? { periods: [13, 14, 15, 16].flatMap(d => [halfDay(d, true), halfDay(d, false)]) }
         : {
           forecast: "https://api.weather.gov/forecast", forecastHourly: "https://api.weather.gov/hourly",
+          astronomicalData: { sunrise: "2026-05-12T05:42:31-04:00", sunset: "2026-05-12T20:06:10-04:00" },
           relativeLocation: { properties: { city: "Hoboken", state: "NJ" } },
         };
       return new Response(JSON.stringify({ properties }), { status });
@@ -85,6 +95,44 @@ describe("GET /api/weather", () => {
     expect(res.body.hourly[0]).toEqual({ h: 22, f: 60, cond: "partly", pop: 0 });
     expect(res.body.threeDay).toHaveLength(3);
     expect(res.body.threeDay[0]).toEqual({ day: "Wed", highF: 75, lowF: 50, cond: "sunny" });
+  });
+
+  it.each([
+    ["Snow Showers Likely", "snow"], ["Rain And Snow", "snow"], ["Chance Sleet", "snow"], ["Slight Chance Rain", "rain"],
+    ["Rain Showers", "rain"], ["Mostly Cloudy", "cloudy"],
+  ])("shows %s as %s", async (shortForecast, cond) => {
+    mockNoaa(200, { shortForecast });
+    expect((await getWeather()).body.condition).toBe(cond);
+  });
+
+  it("gives sunrise and sunset on the caller's clock", async () => {
+    mockNoaa();
+    expect((await getWeather()).body).toMatchObject({ sunrise: 5.7, sunset: 20.1 });
+    expect((await getWeather({ ...POINT, tz: "America/Chicago" })).body).toMatchObject({ sunrise: 4.7, sunset: 19.1 });
+  });
+
+  it("gives the alerts that matter, the worst first and each once", async () => {
+    mockNoaa(200, { alerts: [
+      alert({ event: "Wind Advisory", severity: "Moderate", ends: null }),
+      alert({}), alert({ onset: "2026-05-14T00:00:00Z" }),
+      alert({ event: "Tornado Warning", severity: "Extreme" }),
+      alert({ event: "Small Craft Advisory", severity: "Minor" }),
+      alert({ event: "Heat Advisory", ends: "2026-05-13T01:59:00Z" }),
+      alert({ event: "Dust Storm Warning", urgency: "Past" }), alert({ event: "Freeze Warning", messageType: "Cancel" }),
+    ] });
+    const { alerts } = (await getWeather()).body;
+    expect(fetchSpy.mock.calls.map(c => c[0])).toContain("https://api.weather.gov/alerts/active?status=actual&point=40.7,-74");
+    expect(alerts.map((a: { event: string }) => a.event)).toEqual(["Tornado Warning", "Flood Warning", "Wind Advisory"]);
+    expect(alerts[1]).toEqual({ event: "Flood Warning", severity: "severe", onset: "2026-05-13T00:00:00.000Z", ends: "2026-05-13T12:00:00.000Z" });
+    expect(alerts[2].ends).toBeNull();
+  });
+
+  it("still gives the forecast when alerts can't be loaded, and says so", async () => {
+    jest.spyOn(console, "error").mockImplementation(() => {});
+    mockNoaa(200, { alerts: null });
+    const res = await getWeather();
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ nowF: 60, alerts: null });
   });
 
   it.each([{}, { lat: "40.7" }, { lat: "x", lon: "-74" }, { lat: "91", lon: "0" }])("answers 400 without a usable place: %j", async place => {

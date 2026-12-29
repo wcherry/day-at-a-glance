@@ -6,6 +6,7 @@ services:
       - "3000:3000"
     # NEWS_API_KEY for the news. CREDENTIALS_KEY, any long random text such as from `openssl rand -hex 32`,
     # for connecting Readwise: it encrypts the users' tokens, so keep it the same between deployments.
+    # NWS_CONTACT, optional: an email address or website for the National Weather Service, sent with each forecast request.
     env_file:
       - .env
     environment:

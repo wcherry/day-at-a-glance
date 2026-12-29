@@ -1,7 +1,11 @@
 package com.dayataglance.tv
 
 import kotlinx.serialization.Serializable
+import java.time.Instant
+import java.time.LocalDateTime
 import java.time.LocalTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -9,9 +13,15 @@ import kotlin.math.roundToInt
 
 @Serializable data class HourlyWeather(val h: Int, val f: Double, val cond: String, val pop: Double = 0.0)
 @Serializable data class DayForecast(val day: String, val highF: Double, val lowF: Double, val cond: String)
+/** [onset] and [ends] are ISO times. */
+@Serializable data class WeatherAlert(val event: String, val severity: String, val onset: String? = null, val ends: String? = null)
 @Serializable data class Weather(
     val nowF: Double, val highF: Double, val lowF: Double, val condition: String, val feelsLikeF: Double,
     val location: String, val hourly: List<HourlyWeather>, val threeDay: List<DayForecast>,
+    /** Decimal hours. Null where the sun doesn't rise or set, or from an older server. */
+    val sunrise: Double? = null, val sunset: Double? = null,
+    /** The worst first. Null if they couldn't be loaded. */
+    val alerts: List<WeatherAlert>? = emptyList(),
 )
 @Serializable data class CalendarEvent(val start: Double, val end: Double, val allDay: Boolean, val title: String, val loc: String = "", val color: String = "blue")
 @Serializable data class CalendarDay(val dayName: String, val date: Int, val month: String, val events: List<CalendarEvent>)
@@ -58,6 +68,37 @@ fun eventTime(hours: Double, clock24: Boolean): String {
 }
 
 fun eventSpan(e: CalendarEvent, clock24: Boolean): String = if (e.allDay) "All day" else "${eventTime(e.start, clock24)} – ${eventTime(e.end, clock24)}"
+
+private fun local(iso: String, zone: ZoneId): LocalDateTime = LocalDateTime.ofInstant(Instant.parse(iso), zone)
+
+/** The alerts that are not over yet. What is shown may have been loaded a while ago. */
+fun activeAlerts(w: Weather?, now: LocalDateTime, zone: ZoneId = ZoneId.systemDefault()): List<WeatherAlert> =
+    w?.alerts.orEmpty().filter { it.ends == null || local(it.ends, zone) > now }
+
+private val WEEKDAY = DateTimeFormatter.ofPattern("EEE", Locale.US)
+private val MONTH_DAY = DateTimeFormatter.ofPattern("MMM d", Locale.US)
+
+/** "Flood Warning until 10:00 PM", or from when if it has yet to start. */
+fun alertText(a: WeatherAlert, now: LocalDateTime, clock24: Boolean, zone: ZoneId = ZoneId.systemDefault()): String {
+    // With the day unless that is today, and as a date from about a week on.
+    fun moment(at: LocalDateTime): String {
+        val time = eventTime(at.hour + at.minute / 60.0, clock24)
+        return when {
+            at.toLocalDate() == now.toLocalDate() -> time
+            at < now.plusDays(6) -> "${WEEKDAY.format(at)} $time"
+            else -> MONTH_DAY.format(at)
+        }
+    }
+    val onset = a.onset?.let { local(it, zone) }
+    return if (onset != null && onset > now) "${a.event} from ${moment(onset)}" else a.event + a.ends?.let { " until ${moment(local(it, zone))}" }.orEmpty()
+}
+
+/** "Sunset 4:43 PM" or "Sunrise 7:20 AM", whichever comes next. Null where the sun does neither. */
+fun nextSun(w: Weather, now: LocalTime, clock24: Boolean): String? {
+    if (w.sunrise == null || w.sunset == null) return null
+    fun until(h: Double) = (h - now.hour - now.minute / 60.0 + 24) % 24
+    return if (until(w.sunrise) < until(w.sunset)) "Sunrise ${eventTime(w.sunrise, clock24)}" else "Sunset ${eventTime(w.sunset, clock24)}"
+}
 
 /** Today's events that are over, by the clock on the wall. */
 fun isOver(e: CalendarEvent, now: LocalTime): Boolean = !e.allDay && e.end <= now.hour + now.minute / 60.0

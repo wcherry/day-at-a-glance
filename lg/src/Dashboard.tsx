@@ -6,9 +6,10 @@ import { useQuotes } from '../../client/src/hooks/useQuotes';
 import { useSettings } from '../../client/src/hooks/useSettings';
 import type { CalendarDay, NewsItem, Task } from '../../client/src/types';
 import { themeForHour } from '../../client/src/utils';
+import { activeAlerts } from '../../client/src/weather';
 import type { Account } from './account';
 import { leaveApp } from './bus';
-import { CalendarCard, ClockCard, NewsCard, TasksCard, WeatherCard } from './Cards';
+import { Alerts, CalendarCard, ClockCard, NewsCard, TasksCard, WeatherCard } from './Cards';
 import { useNow, usePolled } from '../../client/src/hooks/usePolled';
 import { inOrder } from './model';
 import { useRemote } from './remote';
@@ -62,6 +63,8 @@ export function Dashboard({ account, onRemove }: { account: Account; onRemove: (
   const gallery = usePolled(fetchGallery, '');
   const weather = usePolled(place && (() => fetchWeather(place.lat, place.lon)), place ? `${place.lat},${place.lon}` : '');
 
+  const alerts = place ? activeAlerts(weather.data, now) : [];
+
   const top = !stack.length;
   const open = (screen: Screen) => setStack((s) => [...s, screen]);
   const back = () => setStack((s) => s.slice(0, -1));
@@ -98,9 +101,10 @@ export function Dashboard({ account, onRemove }: { account: Account; onRemove: (
     <div className="stage" style={colors}>
       <Background photoId={settings.photoId} gallery={gallery.data ?? []} effects={settings.motion ? ['zoom', 'tint'] : ['tint']} intensity={0} theme={{ ...theme, overlay: surface.overlay }} />
       <Layer active={top}>
-        <div className={`dashboard ${settings.size}`}>
+        <div className={`dashboard ${settings.size}${alerts.length ? ' alerting' : ''}`}>
           <ClockCard now={now} settings={settings} offline={calendar.failed && tasks.failed} onSettings={() => open({ is: 'settings' })} />
           <WeatherCard weather={weather} quotes={quotes} settings={settings} theme={theme} now={now} onPlace={() => open({ is: 'place' })} />
+          {alerts.length > 0 && <Alerts alerts={alerts} settings={settings} now={now} />}
           <CalendarCard days={calendar} settings={settings} now={now} onDay={(day, isToday) => open({ is: 'day', day, today: isToday })} />
           <TasksCard tasks={tasks} onToggle={(t) => void toggle(t)} />
           <NewsCard news={news} stories={stories} active={top} onOpen={(item) => open({ is: 'story', item })} />

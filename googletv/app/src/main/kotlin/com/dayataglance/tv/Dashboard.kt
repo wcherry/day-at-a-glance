@@ -73,6 +73,7 @@ fun Dashboard(graph: TvGraph, account: Account, dream: Boolean = false) {
     val pictures = rememberPictures(account, news.data)
     val gallery = rememberLoaded(Unit) { account.gallery() }.data.orEmpty()
     val weather = rememberLoaded(place, place?.let { suspend { account.weather(it) } })
+    val alerts = if (place == null) emptyList() else activeAlerts(weather.data, now)
     val quotes = rememberQuotes(account, synced.settings)
 
     if (!dream) {
@@ -126,6 +127,7 @@ fun Dashboard(graph: TvGraph, account: Account, dream: Boolean = false) {
                         ClockCard(Modifier.weight(if (compact) 3f else 4f).fillMaxHeight(), now, settings, calendar.failed && tasks.failed, Modifier.focusRequester(first), if (dream) null else ({ stack += Screen.Settings }))
                         WeatherCard(Modifier.weight(if (compact) 9f else 8f).fillMaxHeight(), weather, quotes, settings, now, if (dream) null else ({ stack += Screen.Where }))
                     }
+                    if (alerts.isNotEmpty()) Alerts(Modifier.fillMaxWidth().height(56.px), alerts, settings, now)
                     Row(Modifier.fillMaxWidth().weight(1f), Arrangement.spacedBy(20.px)) {
                         CalendarCard(Modifier.weight(8f).fillMaxHeight(), calendar, settings, now.toLocalTime()) { day, isToday -> stack += Screen.Day(day, isToday) }
                         TasksCard(Modifier.weight(4f).fillMaxHeight(), tasks, taskList, compact, ::toggle)

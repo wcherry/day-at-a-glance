@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
@@ -207,13 +208,20 @@ fun WeatherGlyph(cond: String, size: Dp, modifier: Modifier = Modifier) {
                 drawCircle(inner, 18 * u, Offset(38 * u, 40 * u))
                 oval(62, 58, 28, 14); oval(46, 62, 18, 10)
             }
-            "cloudy" -> { oval(55, 52, 32, 16); oval(38, 58, 18, 11); oval(70, 60, 16, 10, 0.85f) }
             "rain", "showers" -> {
                 oval(50, 40, 30, 14); oval(35, 46, 16, 9); oval(68, 48, 14, 8, 0.9f)
                 for (x in listOf(30, 45, 60, 75)) drawPath(Path().apply {
                     moveTo(x * u, 62 * u); relativeQuadraticTo(-2 * u, 6 * u, 0f, 12 * u); relativeQuadraticTo(4 * u, -2 * u, 0f, -12 * u)
                 }, Color(0xFF5AB8FF), 0.85f)
             }
+            "snow" -> {
+                oval(50, 40, 30, 14); oval(35, 46, 16, 9); oval(68, 48, 14, 8, 0.9f)
+                for ((x, y) in listOf(30 to 68, 50 to 76, 70 to 68)) for (a in listOf(0f, 60f, 120f)) rotate(a, Offset(x * u, y * u)) {
+                    drawLine(Color(0xFF5AB8FF), Offset(x * u, (y - 8) * u), Offset(x * u, (y + 8) * u), 3 * u, StrokeCap.Round)
+                }
+            }
+            // Cloudy, or something this version doesn't know.
+            else -> { oval(55, 52, 32, 16); oval(38, 58, 18, 11); oval(70, 60, 16, 10, 0.85f) }
         }
     }
 }

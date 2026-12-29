@@ -1,7 +1,7 @@
-import { useWeather } from '../hooks/useData';
+import type { Loaded } from '../hooks/usePolled';
 import { useQuotes } from '../hooks/useQuotes';
-import type { Theme, HourlyWeather, Place, ThreeDayForecast, SyncedSettings } from '../types';
-import { formatTemp, formatHour } from '../utils';
+import type { Theme, HourlyWeather, Weather, ThreeDayForecast, SyncedSettings } from '../types';
+import { formatTemp, formatHour, fmtHours } from '../utils';
 import Flip from './Flip';
 import { Stale, Waiting } from './LoadState';
 import QuoteFace from './QuoteFace';
@@ -12,7 +12,7 @@ interface WeatherStripProps {
   fmt: '12h' | '24h';
   flat?: boolean;
   settings: SyncedSettings | null;
-  place: Place | null;
+  weather: Loaded<Weather>;
   onChooseCity: () => void;
 }
 
@@ -48,15 +48,6 @@ export function WxGlyph({ cond, size = 48, theme }: { cond: string; size?: numbe
       </svg>
     );
   }
-  if (cond === 'cloudy') {
-    return (
-      <svg width={s} height={s} viewBox="0 0 100 100">
-        <ellipse cx="55" cy="52" rx="32" ry="16" fill={cloud} />
-        <ellipse cx="38" cy="58" rx="18" ry="11" fill={cloud} />
-        <ellipse cx="70" cy="60" rx="16" ry="10" fill={cloud} opacity="0.85" />
-      </svg>
-    );
-  }
   if (cond === 'rain' || cond === 'showers') {
     return (
       <svg width={s} height={s} viewBox="0 0 100 100">
@@ -69,7 +60,28 @@ export function WxGlyph({ cond, size = 48, theme }: { cond: string; size?: numbe
       </svg>
     );
   }
-  return null;
+  if (cond === 'snow') {
+    return (
+      <svg width={s} height={s} viewBox="0 0 100 100">
+        <ellipse cx="50" cy="40" rx="30" ry="14" fill={cloud} />
+        <ellipse cx="35" cy="46" rx="16" ry="9" fill={cloud} />
+        <ellipse cx="68" cy="48" rx="14" ry="8" fill={cloud} opacity="0.9" />
+        {[[30, 68], [50, 76], [70, 68]].map(([x, y]) => (
+          <g key={x} stroke={drop} strokeWidth="3" strokeLinecap="round">
+            {[0, 60, 120].map(a => <line key={a} x1={x} y1={y - 8} x2={x} y2={y + 8} transform={`rotate(${a} ${x} ${y})`} />)}
+          </g>
+        ))}
+      </svg>
+    );
+  }
+  // Cloudy, or something this version doesn't know.
+  return (
+    <svg width={s} height={s} viewBox="0 0 100 100">
+      <ellipse cx="55" cy="52" rx="32" ry="16" fill={cloud} />
+      <ellipse cx="38" cy="58" rx="18" ry="11" fill={cloud} />
+      <ellipse cx="70" cy="60" rx="16" ry="10" fill={cloud} opacity="0.85" />
+    </svg>
+  );
 }
 
 function HourCell({ h, theme, units, fmt, now }: {
@@ -94,8 +106,8 @@ function HourCell({ h, theme, units, fmt, now }: {
   );
 }
 
-export default function WeatherStrip({ theme, units, fmt, flat = false, settings, place, onChooseCity }: WeatherStripProps) {
-  const weather = useWeather(place), w = weather.data;
+export default function WeatherStrip({ theme, units, fmt, flat = false, settings, weather, onChooseCity }: WeatherStripProps) {
+  const w = weather.data;
   const { ready, quote, turn, flip } = useQuotes(settings);
 
   const glassBg = flat
@@ -144,6 +156,9 @@ export default function WeatherStrip({ theme, units, fmt, flat = false, settings
         <span style={labelStyle}>{w.location}</span>
         <span style={{ fontSize: 12, color: theme.sub, textTransform: 'capitalize' }}>
           {w.condition} · feels {formatTemp(w.feelsLikeF, units)} · humidity {w.humidity}% · wind {w.wind} mph
+          {w.sunrise != null && ` · sunrise ${fmtHours(w.sunrise, fmt)}`}
+          {w.sunset != null && ` · sunset ${fmtHours(w.sunset, fmt)}`}
+          {w.alerts === null && ' · alerts unavailable'}
         </span>
         <Stale of={weather} what="the weather" theme={theme} />
       </div>

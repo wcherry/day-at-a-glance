@@ -169,11 +169,21 @@ private fun Forecast(w: Weather, settings: TvSettings, now: LocalDateTime, hours
 }
 
 @Composable
-private fun Today(w: Weather, settings: TvSettings) = Row(Modifier.fillMaxHeight().padding(horizontal = 28.px), Arrangement.spacedBy(18.px), Alignment.CenterVertically) {
+private fun Today(w: Weather, settings: TvSettings, now: LocalDateTime) = Row(Modifier.fillMaxHeight().padding(horizontal = 28.px), Arrangement.spacedBy(18.px), Alignment.CenterVertically) {
     WeatherGlyph(w.condition, 130.px)
     Column {
         Words(temperature(w.nowF, settings.celsius), 140, family = Serif, leading = 0.9f)
         Sub("${temperature(w.highF, settings.celsius)} / ${temperature(w.lowF, settings.celsius)}", 32)
+        (if (w.alerts == null) "Alerts unavailable" else nextSun(w, now.toLocalTime(), settings.clock24))?.let { Sub(it, 24) }
+    }
+}
+
+/** Warnings from the National Weather Service, in the color of the worst. In a row of their own, as quotes take the forecast's place. */
+@Composable
+fun Alerts(modifier: Modifier, alerts: List<WeatherAlert>, settings: TvSettings, now: LocalDateTime) {
+    val mild = alerts[0].severity == "moderate"
+    Box(modifier.clip(RoundedCornerShape(18.px)).background(if (mild) Color(0xFFF2B33D) else Color(0xFFB3261E)).padding(horizontal = 28.px), Alignment.CenterStart) {
+        Words("⚠\uFE0E " + alerts.joinToString("  ·  ") { alertText(it, now, settings.clock24) }, 28, color = if (mild) Color(0xFF2A1A00) else Color.White, weight = 600)
     }
 }
 
@@ -184,11 +194,11 @@ fun WeatherCard(modifier: Modifier, weather: Loaded<Weather>, quotes: Quotes, se
         settings.place == null -> Card(modifier) { Waiting("Weather needs to know where you are.", onPlace?.let { "Set your city" }) { onPlace?.invoke() } }
         w == null -> Card(modifier) { Waiting(weather, "the weather") }
         !quotes.ready -> Card(modifier) {
-            Row(Modifier.fillMaxSize()) { Today(w, settings); Box(Modifier.weight(1f)) { Forecast(w, settings, now, if (settings.compact) 10 else 7) } }
+            Row(Modifier.fillMaxSize()) { Today(w, settings, now); Box(Modifier.weight(1f)) { Forecast(w, settings, now, if (settings.compact) 10 else 7) } }
         }
         // The temperature stays, and the rest shares its place with the quotes.
         else -> Row(modifier, Arrangement.spacedBy(20.px)) {
-            Card(Modifier.fillMaxHeight()) { Today(w, settings) }
+            Card(Modifier.fillMaxHeight()) { Today(w, settings, now) }
             Flip(quotes.quote, Modifier.weight(1f).fillMaxHeight()) { quote ->
                 Card(Modifier.fillMaxSize(), quotes::flip) { if (quote != null) QuoteFace(quote) else Forecast(w, settings, now, if (settings.compact) 10 else 6) }
             }
