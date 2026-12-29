@@ -1,11 +1,7 @@
 import type { CalendarEvent, Task, TimeFormat } from '../../client/src/types';
+import { fmtHours as eventTime } from '../../client/src/utils';
 
-/** Decimal hours as a clock time: 14.5 is "2:30 PM". */
-export function eventTime(hours: number, fmt: TimeFormat): string {
-  const minutes = Math.round(hours * 60), h = Math.floor(minutes / 60) % 24, m = String(minutes % 60).padStart(2, '0');
-  if (fmt === '24h') return `${String(h).padStart(2, '0')}:${m}`;
-  return `${h % 12 || 12}:${m} ${h >= 12 ? 'PM' : 'AM'}`;
-}
+export { eventTime };
 
 export const eventSpan = (e: CalendarEvent, fmt: TimeFormat): string => (e.allDay ? 'All day' : `${eventTime(e.start, fmt)} – ${eventTime(e.end, fmt)}`);
 

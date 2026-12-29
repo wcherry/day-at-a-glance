@@ -6,8 +6,9 @@ import { WxGlyph } from '../../client/src/components/WeatherStrip';
 import { useFitText } from '../../client/src/hooks/useFitText';
 import type { useQuotes } from '../../client/src/hooks/useQuotes';
 import { quoted, SOURCE_NAMES } from '../../client/src/quotes';
-import type { CalendarDay, CalendarEvent, NewsItem, Quote, Task, Theme, Weather } from '../../client/src/types';
+import type { CalendarDay, CalendarEvent, NewsItem, Quote, Task, Theme, Weather, WeatherAlert } from '../../client/src/types';
 import { formatHour, formatTemp } from '../../client/src/utils';
+import { alertText, nextSun } from '../../client/src/weather';
 import type { Loaded } from '../../client/src/hooks/usePolled';
 import { eventSpan, isOver } from './model';
 import type { Settings } from './settings';
@@ -48,6 +49,11 @@ function QuoteFace({ quote }: { quote: Quote }) {
   );
 }
 
+/** Warnings from the National Weather Service, in the color of the worst. In a row of their own, as quotes take the forecast's place. */
+export function Alerts({ alerts, settings, now }: { alerts: WeatherAlert[]; settings: Settings; now: Date }) {
+  return <section className={`alerts ${alerts[0].severity}`}>⚠︎ {alerts.map((a) => alertText(a, now, settings.fmt)).join('  ·  ')}</section>;
+}
+
 export function WeatherCard({ weather, quotes, settings, theme, now, onPlace }: {
   weather: Loaded<Weather>; quotes: ReturnType<typeof useQuotes>; settings: Settings; theme: Theme; now: Date; onPlace: () => void;
 }) {
@@ -62,6 +68,7 @@ export function WeatherCard({ weather, quotes, settings, theme, now, onPlace }: 
       <div>
         <div className="degrees">{formatTemp(w.nowF, units)}</div>
         <div className="sub">{formatTemp(w.highF, units)} / {formatTemp(w.lowF, units)}</div>
+        <div className="sub sun">{w.alerts === null ? 'Alerts unavailable' : nextSun(w, now, fmt)}</div>
       </div>
     </div>
   );

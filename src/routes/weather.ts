@@ -1,14 +1,18 @@
 import { Router, Request, Response } from "express";
+import { DAY_MS, HOUR_MS, toWall } from "../lib/time";
+import { alertsFrom, type WeatherAlert } from "../lib/weatherAlerts";
 
 const router = Router();
-const UA = "day-at-a-glance/1.0 (wcherry69@gmail.com)";
+// The National Weather Service likes to know whom to contact. That is for whoever runs this server to give.
+const UA = `day-at-a-glance/1.0${process.env.NWS_CONTACT ? ` (${process.env.NWS_CONTACT})` : ""}`;
 
 function mapCondition(shortForecast: string): string {
   const f = shortForecast.toLowerCase();
   if (f.includes("thunder")) return "rain";
+  // Before rain, for "Snow Showers" and "Rain And Snow".
+  if (/snow|sleet|flurries|blizzard|\bice\b/.test(f)) return "snow";
   if (f.includes("rain") || f.includes("drizzle")) return "rain";
   if (f.includes("shower")) return "showers";
-  if (f.includes("snow") || f.includes("sleet") || f.includes("ice")) return "cloudy";
   if (f.includes("fog") || f.includes("haze") || f.includes("smoke")) return "cloudy";
   if (f.includes("mostly cloudy") || f.includes("overcast")) return "cloudy";
   if (f.includes("partly") || f.includes("partly sunny")) return "partly";
@@ -49,12 +53,29 @@ function feelsLike(tempF: number, humidity: number, windMph: number): number {
 
 class NoForecast extends Error {}
 
-async function noaaFetch(url: string) {
-  const res = await fetch(url, { headers: { "User-Agent": UA } });
+async function noaaFetch(url: string, signal?: AbortSignal) {
+  const res = await fetch(url, { headers: { "User-Agent": UA }, signal });
   // How NOAA answers for places it doesn't cover.
   if (res.status === 404) throw new NoForecast(`NOAA ${url} → 404`);
   if (!res.ok) throw new Error(`NOAA ${url} → ${res.status}`);
   return res.json() as Promise<any>;
+}
+
+/** Null if they can't be had, which is no reason to hold back the forecast. */
+async function alertsAt(lat: string, lon: string): Promise<WeatherAlert[] | null> {
+  try {
+    const { features } = await noaaFetch(`https://api.weather.gov/alerts/active?status=actual&point=${lat},${lon}`, AbortSignal.timeout(8000));
+    return alertsFrom(features);
+  } catch (err) {
+    console.error("NOAA alerts error:", err);
+    return null;
+  }
+}
+
+/** Decimal hours on the caller's clock, as the calendar's are. Null where the sun doesn't rise or set. */
+function clockHours(time: unknown, tz: string): number | null {
+  const at = typeof time === "string" ? Date.parse(time) : NaN;
+  return Number.isNaN(at) ? null : (Math.floor(toWall(at, tz) / 60_000) * 60_000 % DAY_MS) / HOUR_MS;
 }
 
 router.get("/", async (req: Request, res: Response) => {
@@ -68,12 +89,13 @@ router.get("/", async (req: Request, res: Response) => {
 
   try {
     const points = await noaaFetch(`https://api.weather.gov/points/${lat},${lon}`);
-    const { forecast: forecastUrl, forecastHourly: hourlyUrl, relativeLocation } = points.properties;
+    const { forecast: forecastUrl, forecastHourly: hourlyUrl, relativeLocation, astronomicalData: sun } = points.properties;
     const location = `${relativeLocation.properties.city}, ${relativeLocation.properties.state}`;
 
-    const [forecastData, hourlyData] = await Promise.all([
+    const [forecastData, hourlyData, alerts] = await Promise.all([
       noaaFetch(forecastUrl),
       noaaFetch(hourlyUrl),
+      alertsAt(lat!, lon!),
     ]);
 
     const hourlyPeriods: any[] = hourlyData.properties.periods;
@@ -130,6 +152,9 @@ router.get("/", async (req: Request, res: Response) => {
       location,
       hourly,
       threeDay,
+      sunrise: clockHours(sun?.sunrise, timezone),
+      sunset: clockHours(sun?.sunset, timezone),
+      alerts,
     });
   } catch (err) {
     if (err instanceof NoForecast) return res.status(404).json({ error: "No forecast for this place" });

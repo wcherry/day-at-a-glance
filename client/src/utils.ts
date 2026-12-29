@@ -12,6 +12,13 @@ export const formatHour = (h: number, fmt: '12h' | '24h'): string => {
   return `${hh}${ampm}`;
 };
 
+/** Decimal hours as a clock time: 14.5 is "2:30 PM". */
+export function fmtHours(hours: number, fmt: '12h' | '24h'): string {
+  const minutes = Math.round(hours * 60), h = Math.floor(minutes / 60) % 24, m = String(minutes % 60).padStart(2, '0');
+  if (fmt === '24h') return `${String(h).padStart(2, '0')}:${m}`;
+  return `${h % 12 || 12}:${m} ${h >= 12 ? 'PM' : 'AM'}`;
+}
+
 export const fmtClock = (date: Date, fmt: '12h' | '24h'): string => {
   let h = date.getHours();
   const m = date.getMinutes();

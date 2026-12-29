@@ -4,12 +4,21 @@ export interface HourlyWeather {
 export interface ThreeDayForecast {
   day: string; highF: number; lowF: number; cond: string;
 }
+export interface WeatherAlert {
+  event: string; severity: 'extreme' | 'severe' | 'moderate';
+  /** ISO times, null if not given. */
+  onset: string | null; ends: string | null;
+}
 export interface Weather {
   nowF: number; highF: number; lowF: number;
   condition: string; feelsLikeF: number;
   humidity: number; wind: number; location: string;
   hourly: HourlyWeather[];
   threeDay: ThreeDayForecast[];
+  /** These are absent from an older server. Decimal hours, null where the sun doesn't rise or set. */
+  sunrise?: number | null; sunset?: number | null;
+  /** The worst first. Null if they couldn't be loaded. */
+  alerts?: WeatherAlert[] | null;
 }
 export interface Place { name: string; lat: number; lon: number }
 export interface CalendarEvent {
