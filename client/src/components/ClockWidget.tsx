@@ -1,6 +1,9 @@
+import { useFitText } from '../hooks/useFitText';
 import { useNow } from '../hooks/usePolled';
 import type { Theme } from '../types';
 import { fmtClock } from '../utils';
+
+const SIZE = 140, LINE = 0.9;
 
 interface ClockWidgetProps {
   theme: Theme;
@@ -9,7 +12,8 @@ interface ClockWidgetProps {
 }
 
 export default function ClockWidget({ theme, fmt, flat = false }: ClockWidgetProps) {
-  const now = useNow();
+  const now = useNow(), time = fmtClock(now, fmt);
+  const { box, text } = useFitText(SIZE, 32, time);
 
   const glassBg = flat
     ? (theme.name === 'night' ? 'rgba(20,18,40,0.22)' : 'rgba(255,255,255,0.18)')
@@ -26,14 +30,15 @@ export default function ClockWidget({ theme, fmt, flat = false }: ClockWidgetPro
       borderRadius: 24, padding: 20,
       boxShadow: flat ? 'none' : '0 8px 28px rgba(0,0,0,0.10), inset 0 1px 0 rgba(255,255,255,0.4)',
       color: theme.text, height: '100%', display: 'flex', flexDirection: 'column',
-      justifyContent: 'center', overflow: 'hidden', position: 'relative',
+      justifyContent: 'center', overflow: 'hidden', position: 'relative', containerType: 'inline-size',
     }}>
-      <div style={{ textAlign: 'center' }}>
-        <div style={{ fontFamily: "'Instrument Serif', serif", fontSize: 140, lineHeight: 0.9, letterSpacing: -5 }}>
-          {fmtClock(now, fmt)}
+      {/* As tall as the largest time needs, or less if the card is short. */}
+      <div ref={box} style={{ flex: `0 1 ${SIZE * LINE}px`, minHeight: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        <div ref={text} style={{ fontFamily: "'Instrument Serif', serif", lineHeight: LINE, letterSpacing: '-0.036em', whiteSpace: 'nowrap' }}>
+          {time}
         </div>
-        <div style={{ fontSize: 26, color: theme.sub, marginTop: 6 }}>{dateStr}</div>
       </div>
+      <div style={{ flexShrink: 0, textAlign: 'center', whiteSpace: 'nowrap', fontSize: 'min(26px, 7.2cqw)', color: theme.sub, marginTop: 6 }}>{dateStr}</div>
     </div>
   );
 }

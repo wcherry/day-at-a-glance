@@ -1,10 +1,12 @@
-import type { Theme, GalleryItem, TempUnit, TimeFormat, ThemeOverride, CalendarMode } from '../types';
+import type { Theme, GalleryItem, TempUnit, TimeFormat, ThemeOverride, CalendarMode, Place } from '../types';
 import type { Synced } from '../hooks/useSettings';
+import CityPicker from './CityPicker';
 import QuoteSettings from './QuoteSettings';
 import TopicPicker from './TopicPicker';
 import { VERSION_LABEL } from '../version';
 
 interface Tweaks {
+  place: Place | null;
   units: TempUnit;
   fmt: TimeFormat;
   photoId: string;
@@ -113,6 +115,11 @@ export default function TweaksPanel({ tweaks, onTweakChange, gallery, theme, syn
             {gallery.map(g => <option key={g.id} value={g.id}>{g.label}</option>)}
           </select>
         ))}
+
+        <div style={{ margin: '12px 0 4px', fontSize: 10, letterSpacing: 1.2, textTransform: 'uppercase', fontWeight: 700, color: theme.sub }}>
+          Weather For
+        </div>
+        <CityPicker place={tweaks.place} onChange={place => onTweakChange('place', place)} theme={theme} />
 
         <div style={{ margin: '12px 0 4px', fontSize: 10, letterSpacing: 1.2, textTransform: 'uppercase', fontWeight: 700, color: theme.sub }}>
           Background Effects

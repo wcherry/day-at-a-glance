@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect } from 'react';
-import type { TempUnit, TimeFormat, ThemeOverride, CalendarMode, TaskColors } from './types';
+import type { TempUnit, TimeFormat, ThemeOverride, CalendarMode, TaskColors, Place } from './types';
 import { themeForHour } from './utils';
 import { getAuthToken, onSessionExpired } from './api';
 import { useGallery } from './hooks/useData';
@@ -12,6 +12,7 @@ import UserMenu from './components/UserMenu';
 import LoginPage from './components/LoginPage';
 
 interface Tweaks {
+  place: Place | null;
   units: TempUnit;
   fmt: TimeFormat;
   photoId: string;
@@ -27,6 +28,7 @@ interface Tweaks {
 }
 
 const DEFAULTS: Tweaks = {
+  place: null,
   units: 'F',
   fmt: '12h',
   photoId: 'alpine',
@@ -105,6 +107,8 @@ export default function App() {
           newsTopics={synced.settings?.newsTopics}
           newsReady={synced.ready}
           settings={synced.settings}
+          place={tweaks.place}
+          onChooseCity={() => setSettingsOpen(true)}
         />
       </div>
       <TweaksPanel tweaks={tweaks} onTweakChange={setTweak} gallery={gallery} theme={theme} synced={synced} open={settingsOpen} onOpenChange={setSettingsOpen} />

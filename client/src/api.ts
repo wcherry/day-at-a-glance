@@ -1,4 +1,4 @@
-import type { Weather, CalendarDay, Task, NewsItem, GalleryItem, SyncedSettings, Quote } from './types';
+import type { Weather, Place, CalendarDay, Task, NewsItem, GalleryItem, SyncedSettings, Quote } from './types';
 
 export type TokenStore = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
@@ -175,6 +175,10 @@ export const fetchWeather = (lat: number, lon: number): Promise<Weather> =>
     if (r.status === 404) throw new Explained('There is no forecast for where you are. It covers the US only.');
     return readJson<Weather>(r);
   });
+
+/** US cities by that name. "Portland, ME" narrows it to a state. */
+export const findPlaces = (q: string): Promise<Place[]> =>
+  fetch(`${base}/places?${new URLSearchParams({ q })}`).then(r => readJson<Place[]>(r));
 
 export const fetchCalendar = (): Promise<CalendarDay[]> =>
   fetchWithAuth(`${base}/calendar?tz=${TZ}`).then(r => readJson<CalendarDay[]>(r));

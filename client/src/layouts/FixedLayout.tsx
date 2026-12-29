@@ -1,4 +1,4 @@
-import type { Theme, CalendarMode, TaskColors, SyncedSettings } from '../types';
+import type { Theme, Place, CalendarMode, TaskColors, SyncedSettings } from '../types';
 import ErrorBoundary from '../components/ErrorBoundary';
 import WeatherStrip from '../components/WeatherStrip';
 import CalendarWidget from '../components/CalendarWidget';
@@ -15,13 +15,16 @@ interface FixedLayoutProps {
   newsTopics: string[] | undefined;
   newsReady: boolean;
   settings: SyncedSettings | null;
+  place: Place | null;
+  onChooseCity: () => void;
 }
 
-export default function FixedLayout({ theme, units, fmt, calendarMode, taskColors, newsTopics, newsReady, settings }: FixedLayoutProps) {
+export default function FixedLayout({ theme, units, fmt, calendarMode, taskColors, newsTopics, newsReady, settings, place, onChooseCity }: FixedLayoutProps) {
   return (
     <div style={{
       display: 'grid',
-      gridTemplateColumns: '3fr 1fr',
+      // From 0, so that wide content is made to fit and does not widen its column.
+      gridTemplateColumns: 'minmax(0, 3fr) minmax(0, 1fr)',
       gridTemplateRows: '1fr 2fr 1fr',
       gap: 14,
       padding: 18,
@@ -30,7 +33,7 @@ export default function FixedLayout({ theme, units, fmt, calendarMode, taskColor
     }}>
       <div style={{ gridColumn: '1 / -1', gridRow: '1 / 2', minHeight: 0 }}>
         <ErrorBoundary name="Weather" theme={theme}>
-          <WeatherStrip theme={theme} units={units} fmt={fmt} settings={settings} flat />
+          <WeatherStrip theme={theme} units={units} fmt={fmt} settings={settings} place={place} onChooseCity={onChooseCity} flat />
         </ErrorBoundary>
       </div>
       <div style={{ gridColumn: '1 / 2', gridRow: '2 / 3', minHeight: 0 }}>

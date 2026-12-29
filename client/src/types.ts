@@ -11,6 +11,7 @@ export interface Weather {
   hourly: HourlyWeather[];
   threeDay: ThreeDayForecast[];
 }
+export interface Place { name: string; lat: number; lon: number }
 export interface CalendarEvent {
   start: number; end: number; allDay: boolean; title: string; loc: string; color: string;
 }

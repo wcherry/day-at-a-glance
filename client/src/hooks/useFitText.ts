@@ -1,7 +1,9 @@
 import { useLayoutEffect, useRef } from 'react';
 
-/** Makes `text` as large as its box allows, between two sizes in pixels. The box must have a height of its own. */
-export function useFitText(max: number, min: number) {
+/**
+ * Makes `text` as large as its box allows, between two sizes in pixels. The box must have a height of its own.
+ * `content` is for text that changes while it is shown: it is fitted again when that does. */
+export function useFitText(max: number, min: number, content?: string) {
   const box = useRef<HTMLDivElement>(null), text = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (!box.current || !text.current) return;
@@ -19,6 +21,6 @@ export function useFitText(max: number, min: number) {
     let live = true;
     void document.fonts?.ready.then(() => { if (live) fit(); });
     return () => { live = false; watch.disconnect(); };
-  }, [max, min]);
+  }, [max, min, content]);
   return { box, text };
 }
