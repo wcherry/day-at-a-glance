@@ -31,6 +31,8 @@ export interface CalendarDay {
 export interface Task {
   id: string; title: string; due: string;
   priority: 'overdue' | 'important' | 'normal'; done: boolean;
+  /** These two are absent from an older server. YYYY-MM-DD, null if it has none. */
+  dueDate?: string | null; position?: number;
 }
 export interface NewsItem {
   id: number; src: string; time: string; category: string; title: string;

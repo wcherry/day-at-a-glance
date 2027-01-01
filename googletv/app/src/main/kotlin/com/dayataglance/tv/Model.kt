@@ -103,10 +103,6 @@ fun nextSun(w: Weather, now: LocalTime, clock24: Boolean): String? {
 /** Today's events that are over, by the clock on the wall. */
 fun isOver(e: CalendarEvent, now: LocalTime): Boolean = !e.allDay && e.end <= now.hour + now.minute / 60.0
 
-/** What is still to do, most pressing first; then what is done. */
-fun inOrder(tasks: List<Task>): List<Task> =
-    tasks.sortedWith(compareBy({ it.done }, { when (it.priority) { "overdue" -> 0; "important" -> 1; else -> 2 } }))
-
 /** With [topic] added or taken away. Unchanged if that would leave none or more than [max]. */
 fun toggleTopic(chosen: List<String>, topic: String, max: Int): List<String> = when {
     topic !in chosen -> if (chosen.size < max) chosen + topic else chosen

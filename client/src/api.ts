@@ -190,10 +190,10 @@ export const fetchTasks = (listId?: string): Promise<Task[]> => {
   return fetchWithAuth(url).then(r => readJson<Task[]>(r));
 };
 
-export const createTask = (title: string, dueDate?: string): Promise<Task> =>
+export const createTask = (title: string, position: number, dueDate?: string): Promise<Task> =>
   fetchWithAuth(`${base}/tasks?tz=${TZ}`, {
     method: 'POST',
-    body: JSON.stringify({ title, dueDate: dueDate ?? null }),
+    body: JSON.stringify({ title, position, dueDate: dueDate ?? null }),
   }).then(r => readJson<Task>(r));
 
 export const updateTask = (id: string, patch: { done?: boolean; title?: string; dueDate?: string | null }): Promise<Task> =>
@@ -201,6 +201,13 @@ export const updateTask = (id: string, patch: { done?: boolean; title?: string; 
     method: 'PATCH',
     body: JSON.stringify(patch),
   }).then(r => readJson<Task>(r));
+
+/** Every task's id, in the order wanted. */
+export const reorderTasks = (taskIds: string[]): Promise<void> =>
+  fetchWithAuth(`${base}/tasks/reorder`, { method: 'POST', body: JSON.stringify({ taskIds }) })
+    .then(res => {
+      if (!res.ok) throw new Error(`Request failed: ${res.status}`);
+    });
 
 export const deleteTask = (id: string): Promise<void> =>
   fetchWithAuth(`${base}/tasks/${encodeURIComponent(id)}`, { method: 'DELETE' })
