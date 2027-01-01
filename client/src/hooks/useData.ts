@@ -1,9 +1,10 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import {
   Explained, fetchWeather, fetchCalendar, fetchNews, fetchNewsTopics, fetchGallery,
-  fetchTasks, createTask, updateTask, deleteTask,
+  fetchTasks, createTask, updateTask, deleteTask, reorderTasks,
   type NewsTopics,
 } from '../api';
+import { endPosition, moveTask, type Drop } from '../tasks';
 import type { NewsItem, GalleryItem, Place } from '../types';
 import { useNow, usePolled } from './usePolled';
 
@@ -44,6 +45,7 @@ export const useCalendar = () => usePolled(fetchCalendar, useNow().toDateString(
 export function useTasks() {
   const loaded = usePolled(() => fetchTasks(), useNow().toDateString());
   const { data, set, reload } = loaded;
+  const saves = useRef(0), queue = useRef<Promise<void>>(Promise.resolve());
 
   const toggle = async (id: string, done: boolean) => {
     const mark = (value: boolean) => set(all => all.map(t => t.id === id ? { ...t, done: value } : t));
@@ -57,9 +59,10 @@ export function useTasks() {
   };
 
   const add = async (title: string) => {
-    const task = await createTask(title);
+    const task = await createTask(title, endPosition(data ?? []));
     if (data === null) reload();
     else set(all => [...all, task]);
+    return task;
   };
 
   const remove = async (id: string) => {
@@ -75,7 +78,21 @@ export function useTasks() {
     }
   };
 
-  return { loaded, toggle, add, remove };
+  const move = (id: string, to: Drop) => {
+    if (!data) return;
+    const next = moveTask(data, id, to);
+    if (next === data) return;
+    set(() => next);
+    const mine = ++saves.current;
+    // One at a time, so the last order chosen is the last one saved.
+    queue.current = queue.current.then(() => reorderTasks(next.map(t => t.id))).catch(err => {
+      console.error('Failed to save the order of tasks', err);
+      // Back to the order the server has.
+      if (mine === saves.current) reload();
+    });
+  };
+
+  return { loaded, toggle, add, remove, move };
 }
 
 /** The topics there are. Null until loaded. */

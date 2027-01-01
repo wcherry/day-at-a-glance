@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { CalendarEvent, Task } from '../../../client/src/types';
-import { eventSpan, eventTime, inOrder, isOver } from '../model';
+import type { CalendarEvent } from '../../../client/src/types';
+import { eventSpan, eventTime, isOver } from '../model';
 
 vi.stubGlobal('__SERVER__', '');
 const { candidates } = await import('../server');
@@ -18,11 +18,6 @@ describe('times', () => {
     expect(isOver(event({ end: 10.5 }), now)).toBe(false);
     expect(isOver(event({ allDay: true, end: 0 }), now)).toBe(false);
   });
-});
-
-it('puts pressing tasks first and done ones last', () => {
-  const task = (id: string, priority: Task['priority'], done = false): Task => ({ id, title: id, due: '', priority, done });
-  expect(inOrder([task('a', 'normal'), task('b', 'overdue', true), task('c', 'overdue'), task('d', 'important')]).map((t) => t.id)).toEqual(['c', 'd', 'a', 'b']);
 });
 
 it('reads a typed address', () => {

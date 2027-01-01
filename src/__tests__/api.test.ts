@@ -322,7 +322,7 @@ describe("GET /api/tasks", () => {
     const res = await request(app).get("/api/tasks").set("Authorization", "Bearer abc");
 
     expect(res.status).toBe(200);
-    expect(res.body).toEqual([{ id: "t1", title: "Water plants", done: true, due: "", priority: "normal" }]);
+    expect(res.body).toEqual([{ id: "t1", title: "Water plants", done: true, due: "", dueDate: null, priority: "normal", position: 0 }]);
     const { url, init } = upstreamCall();
     expect(url.href).toBe(`${NEUTRINO}/calendar/tasks`);
     expect(init.headers).toMatchObject({ Authorization: "Bearer abc" });
@@ -350,7 +350,7 @@ describe("GET /api/tasks", () => {
     // Already the 13th in UTC, but 11pm on the 12th in New York
     mockUpstream([neutrinoTask({ dueDate: "2026-05-13T03:00:00Z", dueHasTime: true })]);
     const res = await request(app).get("/api/tasks").query({ tz: NEW_YORK });
-    expect(res.body[0]).toMatchObject({ due: "Today", priority: "important" });
+    expect(res.body[0]).toMatchObject({ due: "Today", dueDate: "2026-05-12", priority: "important" });
   });
 
   it("passes through an upstream 401 so the client can refresh its token", async () => {
@@ -367,7 +367,7 @@ describe("POST /api/tasks", () => {
     const res = await request(app).post("/api/tasks").query({ tz: NEW_YORK }).send(body);
 
     expect(res.status).toBe(201);
-    expect(res.body).toEqual({ id: "t1", title: "Test task", done: false, due: "Today", priority: "important" });
+    expect(res.body).toEqual({ id: "t1", title: "Test task", done: false, due: "Today", dueDate: "2026-05-12", priority: "important", position: 0 });
     const { url, init } = upstreamCall();
     expect(url.href).toBe(`${NEUTRINO}/calendar/tasks`);
     expect(init.method).toBe("POST");
@@ -379,6 +379,26 @@ describe("POST /api/tasks", () => {
     const res = await request(app).post("/api/tasks").send({ dueDate: null });
     expect(res.status).toBe(400);
     expect(res.body.error).toBeDefined();
+  });
+});
+
+describe("POST /api/tasks/reorder", () => {
+  it("forwards the order", async () => {
+    fetchSpy.mockResolvedValue(new Response(null, { status: 200 }));
+    const res = await request(app).post("/api/tasks/reorder").set("Authorization", "Bearer abc").send({ taskIds: ["t2", "t1"] });
+
+    expect(res.status).toBe(204);
+    const { url, init } = upstreamCall();
+    expect(url.href).toBe(`${NEUTRINO}/calendar/tasks/reorder`);
+    expect(init.method).toBe("POST");
+    expect(init.headers).toMatchObject({ Authorization: "Bearer abc" });
+    expect(JSON.parse(init.body as string)).toEqual({ taskIds: ["t2", "t1"] });
+  });
+
+  it("passes through an upstream error", async () => {
+    mockUpstream({ error: "not found" }, 404);
+    const res = await request(app).post("/api/tasks/reorder").send({ taskIds: ["gone"] });
+    expect(res.status).toBe(404);
   });
 });
 

@@ -147,7 +147,7 @@ class Account(private val http: OkHttpClient, val server: String, session: Sessi
 
     suspend fun weather(place: Place): Weather = json.decodeFromString(ask("/weather", tz + mapOf("lat" to "${place.lat}", "lon" to "${place.lon}")))
     suspend fun calendar(): List<CalendarDay> = json.decodeFromString(ask("/calendar", tz))
-    suspend fun tasks(): List<Task> = inOrder(json.decodeFromString(ask("/tasks", tz)))
+    suspend fun tasks(): List<Task> = json.decodeFromString(ask("/tasks", tz))
     suspend fun setDone(task: Task, done: Boolean) { ask("/tasks/${android.net.Uri.encode(task.id)}", tz, "PATCH", buildJsonObject { put("done", JsonPrimitive(done)) }) }
     /** On these topics, or the server's default ones. */
     suspend fun news(topics: List<String>?): List<NewsItem> = json.decodeFromString(ask("/news", topics?.let { mapOf("topics" to it.joinToString(",")) } ?: emptyMap()))

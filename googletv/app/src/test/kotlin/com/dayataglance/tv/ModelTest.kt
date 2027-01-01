@@ -57,11 +57,6 @@ class ModelTest {
         assertNull(old.sunset)
     }
 
-    @Test fun `puts pressing tasks first and done ones last`() {
-        val tasks = listOf(Task("a", "a"), Task("b", "b", priority = "overdue", done = true), Task("c", "c", priority = "overdue"), Task("d", "d", priority = "important"))
-        assertEquals(listOf("c", "d", "a", "b"), inOrder(tasks).map { it.id })
-    }
-
     @Test fun `keeps between one topic and the most allowed`() {
         assertEquals(listOf("a", "b"), toggleTopic(listOf("a"), "b", 2))
         assertEquals(listOf("b"), toggleTopic(listOf("a", "b"), "a", 2))

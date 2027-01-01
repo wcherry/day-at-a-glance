@@ -11,7 +11,6 @@ import type { Account } from './account';
 import { leaveApp } from './bus';
 import { Alerts, CalendarCard, ClockCard, NewsCard, TasksCard, WeatherCard } from './Cards';
 import { useNow, usePolled } from '../../client/src/hooks/usePolled';
-import { inOrder } from './model';
 import { useRemote } from './remote';
 import { forgetSettings, readSettings, saveSettings, type Settings } from './settings';
 import { surfaceOf } from './surfaces';
@@ -54,7 +53,7 @@ export function Dashboard({ account, onRemove }: { account: Account; onRemove: (
   const now = useNow(), today = now.toDateString(), { place } = settings;
 
   const calendar = usePolled(fetchCalendar, today);
-  const tasks = usePolled(() => fetchTasks().then(inOrder), today);
+  const tasks = usePolled(() => fetchTasks(), today);
   const synced = useSettings(), topics = synced.settings?.newsTopics;
   const quotes = useQuotes(synced.settings);
   // Once the user's topics are known, or can't be, when the server's own will do.

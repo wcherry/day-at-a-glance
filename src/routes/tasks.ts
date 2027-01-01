@@ -64,7 +64,9 @@ function mapTask(t: NeutrinoTask, tz: string) {
     title: t.title,
     done: t.done,
     due: formatDue(due, tz),
+    dueDate: due,
     priority: derivePriority(due, tz),
+    position: t.position,
   };
 }
 
@@ -92,6 +94,17 @@ router.post("/", asyncHandler(async (req: Request, res: Response) => {
   if (!upstream.ok) { res.status(upstream.status).json({ error: "Create task failed" }); return; }
   const data: NeutrinoTask = await upstream.json() as NeutrinoTask;
   res.status(201).json(mapTask(data, tz));
+}));
+
+// Takes every task's id, in the order wanted.
+router.post("/reorder", asyncHandler(async (req: Request, res: Response) => {
+  const upstream = await fetch(`${TASKS_URL}/reorder`, {
+    method: "POST",
+    headers: forwardHeaders(req),
+    body: JSON.stringify({ taskIds: req.body.taskIds }),
+  });
+  if (!upstream.ok) { res.status(upstream.status).json({ error: "Reorder tasks failed" }); return; }
+  res.status(204).send();
 }));
 
 router.patch("/:id", asyncHandler(async (req: Request, res: Response) => {
